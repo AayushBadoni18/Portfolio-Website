@@ -11,6 +11,10 @@
 
 <p align="center">My personal site: a scroll through who I am, what I build and how I compete.</p>
 
+<p align="center">
+  <a href="https://aayush-badoni.vercel.app"><img src="https://img.shields.io/badge/Visit_the_site-aayush--badoni.vercel.app-2F6BFF?style=for-the-badge&logo=vercel&logoColor=white" alt="Visit aayush-badoni.vercel.app"></a>
+</p>
+
 <table>
   <tr>
     <td width="50%"><img src="public/og.png" alt="Hero"><br><sub><b>Hero</b> · the looping name and liquid-glass nav</sub></td>

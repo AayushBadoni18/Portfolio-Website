@@ -9,11 +9,13 @@
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="canonical" href="https://aayush-badoni.vercel.app/">
 <!-- link previews (LinkedIn, WhatsApp, X, Slack…) -->
 <meta property="og:type" content="website">
+<meta property="og:url" content="https://aayush-badoni.vercel.app/">
 <meta property="og:title" content="Aayush Badoni · Full Stack Developer & Competitive Programmer">
 <meta property="og:description" content="Projects, achievements, coding profiles and resume of Aayush Badoni.">
-<meta property="og:image" content="/og.png">
+<meta property="og:image" content="https://aayush-badoni.vercel.app/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
@@ -28,7 +30,9 @@
   .placeholder [data-solid] { font: 600 15px/1 "Inter Tight", system-ui, sans-serif; color: #6b7286; letter-spacing: .02em; }
 </style>
 </head>
-<body>
+<!-- is-loading from the very first paint: the nav (and anything else that waits for the loader) is born hidden,
+     instead of appearing and fading out while the loader starts. loader.js removes it when the intro ends. -->
+<body class="is-loading">
 <canvas id="bg" aria-hidden="true"></canvas>
 <main id="site">
   <section data-section="hero"></section>

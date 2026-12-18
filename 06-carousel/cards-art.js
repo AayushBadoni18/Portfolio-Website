@@ -382,14 +382,15 @@ function skyline(c, t, k) {
 
 /* ══ logos: official files in logos/ (trimmed to their ink), on a glass pill; stand-ins if a file is missing ══ */
 export const LOGO = {};
-const BASE = import.meta.url.replace(/[?#].*$/, '').replace(/[^/]*$/, '') + 'logos/';   // (not new URL(…, import.meta.url): Vite rewrites that)
+// every file in logos/_src, as the URL the build serves it from (kept as files, never inlined, so canvases can read them)
+const FILES = import.meta.glob('./logos/_src/*', { eager: true, query: '?no-inline', import: 'default' });
 // crop: keep the top fraction (drops a motto line) · ink: recolour a one-colour mark
-function trim(img, { crop = 1, ink } = {}) {
+function trim(img, { crop = 1, ink, src = img.src } = {}) {
   const w = img.naturalWidth || 600, h = (img.naturalHeight || 600) * crop, s = Math.min(1, 1200 / w);
   const cv = Object.assign(document.createElement('canvas'), { width: Math.round(w * s), height: Math.round(h * s) });
   // bitmaps: a CPU canvas gives the very same pixels without a GPU readback stall (~35 ms each);
   // SVGs stay on the GPU canvas, whose anti-aliased edges the CPU path doesn't match exactly
-  const x = cv.getContext('2d', { willReadFrequently: !/\.svg$/i.test(img.src) }); x.drawImage(img, 0, 0, w, h, 0, 0, cv.width, cv.height);
+  const x = cv.getContext('2d', { willReadFrequently: !/\.svg$/i.test(src) }); x.drawImage(img, 0, 0, w, h, 0, 0, cv.width, cv.height);
   if (ink) { x.globalCompositeOperation = 'source-in'; x.fillStyle = ink; x.fillRect(0, 0, cv.width, cv.height); }
   const d = x.getImageData(0, 0, cv.width, cv.height).data; let x0 = cv.width, y0 = cv.height, x1 = 0, y1 = 0;
   for (let y = 0; y < cv.height; y++) for (let i = 0; i < cv.width; i++) if (d[(y * cv.width + i) * 4 + 3] > 12) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (y < y0) y0 = y; if (y > y1) y1 = y; }
@@ -402,7 +403,9 @@ export function loadLogos() {
     const img = new Image(); img.decoding = 'async';
     img.onload = () => { LOGO[k.id] = k.logo.tile ? img : trim(img, k.logo); res(); };
     img.onerror = () => res();
-    img.src = BASE + k.logo.src;
+    const url = FILES['./logos/' + k.logo.src];
+    if (!url) return res();   // file missing: the stand-in draws instead
+    img.src = url;
   })));
 }
 function standIn(c, k, x, y, s) {

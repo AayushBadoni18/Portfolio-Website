@@ -28,7 +28,7 @@ CODECHEF = "aayushbadoni18"
 HACKERRANK = "AayushBadoni2005"
 HACKERRANK_STARS = 6  # HackerRank has no public API; edit by hand
 EMAIL = "iamaayushbadoni1@gmail.com"
-LINKEDIN = "https://www.linkedin.com/in/aayush-badoni-404612321/"
+LINKEDIN = "https://www.linkedin.com/in/aayushbadoni/"
 URLS = {"cf": f"https://codeforces.com/profile/{CODEFORCES}", "lc": f"https://leetcode.com/u/{LEETCODE}/",
         "cc": f"https://www.codechef.com/users/{CODECHEF}", "hr": f"https://www.hackerrank.com/profile/{HACKERRANK}"}
 

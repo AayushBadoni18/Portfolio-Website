@@ -21,7 +21,7 @@ export const CONTACT = {
   updated: 'December 2026',
   web3formsKey: 'f73c0e80-4f07-4d94-841f-5d68c1e7b7e8',   // public by design: it can only deliver to his inbox
   email: 'iamaayushbadoni1@gmail.com',   // shown here only, in the contact section
-  linkedin: 'https://www.linkedin.com/in/aayush-badoni-404612321/',
+  linkedin: 'https://www.linkedin.com/in/aayushbadoni/',
   github: 'https://github.com/AayushBadoni18',
 };
 const RS = {
