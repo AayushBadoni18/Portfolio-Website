@@ -1,0 +1,101 @@
+/* 04 · Tech stack keyboard: a dark section. Heading above; below it a big frosted HUD panel with the readout
+   as a row across the top and the 3D board (canvas covering the panel) filling the width underneath. */
+.kb { position: relative; display: flex; flex-direction: column; min-height: 100vh; padding: 15vh 2.5vw 5vh; box-sizing: border-box; color: #f3f5fb; }
+
+/* the heading above the panel is the shared one: 02-navigation/heading.css */
+
+/* ── the panel (glass from 02-navigation/panel.js) ── */
+.kb .kb-panel { position: relative; flex: 1 0 auto; min-height: max(76vh, 40vw); }
+/* lighter, more see-through smoke than the other panels (with less frost in panel.js), so butterflies show through */
+.kb .panel.lg::before { background: linear-gradient(180deg,
+  color-mix(in srgb, rgba(255, 255, 255, .66), rgba(22, 26, 44, .3) calc(var(--dark, 0) * 100%)),
+  color-mix(in srgb, rgba(247, 248, 255, .58), rgba(10, 13, 24, .26) calc(var(--dark, 0) * 100%))); }
+.kb-stage { position: absolute; inset: var(--lg-rim); border-radius: calc(var(--panel-r) - var(--lg-rim)); overflow: hidden; z-index: 1; }
+.kb-canvas, .kb-dots { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.kb-canvas { touch-action: pan-y; cursor: grab; }
+.kb-dots { pointer-events: none; }   /* the dot matrix, under the board */
+.kb-canvas.on-key { cursor: pointer; } .kb-canvas.dragging { cursor: grabbing; }
+/* flying to the book (05): the canvas moves to a full-screen layer above the sections, under the nav */
+.kb-canvas.fly { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
+
+/* HUD: corner brackets, a centre tick with the hint, + marks and a faint dot grid */
+.kb-hud { position: absolute; inset: var(--lg-rim); z-index: 2; pointer-events: none; border-radius: calc(var(--panel-r) - var(--lg-rim));
+  font: 600 11px/1 "Inter Tight", system-ui, sans-serif; letter-spacing: .22em; text-transform: uppercase; color: rgba(200, 210, 240, .5); }
+.kb-hud .c { position: absolute; width: 26px; height: 26px; border: 1.5px solid rgba(220, 228, 255, .5); }
+.kb-hud .tl { top: 18px; left: 18px; border-right: 0; border-bottom: 0; border-top-left-radius: 8px; }
+.kb-hud .tr { top: 18px; right: 18px; border-left: 0; border-bottom: 0; border-top-right-radius: 8px; }
+.kb-hud .bl { bottom: 18px; left: 18px; border-right: 0; border-top: 0; border-bottom-left-radius: 8px; }
+.kb-hud .br { bottom: 18px; right: 18px; border-left: 0; border-top: 0; border-bottom-right-radius: 8px; }
+.kb-hud .tick { position: absolute; left: 50%; translate: -50% 0; white-space: nowrap; }
+.kb-hud .tick.bottom { bottom: 26px; }
+.kb-hud .tick::before { content: ""; position: absolute; left: 50%; width: 1px; height: 10px; background: rgba(200, 210, 240, .45); }
+.kb-hud .tick.bottom::before { top: calc(100% + 6px); }
+.kb-hud .plus { position: absolute; font: 300 18px/1 "Inter Tight", sans-serif; color: rgba(200, 210, 240, .38); }
+.kb-hud .p1 { left: 42%; top: 13%; } .kb-hud .p2 { right: 5%; bottom: 17%; } .kb-hud .p3 { left: 4.5%; bottom: 14%; }
+
+/* RGB on/off switch, top right */
+.kb-rgb { position: absolute; z-index: 5; top: calc(var(--lg-rim) + 22px); right: calc(var(--lg-rim) + 52px); display: flex; align-items: center; gap: 12px;
+  padding: 8px 8px 8px 16px; border: 1px solid rgba(210, 220, 255, .22); border-radius: 999px; cursor: pointer;
+  background: rgba(255, 255, 255, .06); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 6px 20px rgba(0, 0, 10, .3);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  font: 700 12px/1 "Inter Tight", system-ui, sans-serif; letter-spacing: .2em; color: #eef1fb; transition: background .3s, border-color .3s; }
+.kb-rgb:hover { background: rgba(255, 255, 255, .11); border-color: rgba(210, 220, 255, .38); }
+.kb-rgb:focus-visible { outline: 2px solid rgba(255, 138, 61, .8); outline-offset: 3px; }
+.kb-rgb-track { position: relative; width: 44px; height: 24px; border-radius: 999px; background: rgba(255, 255, 255, .14);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 10, .45); transition: background .35s; }
+.kb-rgb-track i { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #c9cfdf;
+  box-shadow: 0 1px 3px rgba(0, 0, 10, .5); transition: transform .35s cubic-bezier(.3, 1.4, .5, 1), background .35s; }
+.kb-rgb[aria-checked="true"] .kb-rgb-track { background: linear-gradient(90deg, #ff4d6d, #ffb03a, #48e07a, #3aa8ff, #9a6bff);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 10, .3), 0 0 14px rgba(150, 120, 255, .45); }
+.kb-rgb[aria-checked="true"] .kb-rgb-track i { transform: translateX(20px); background: #fff; }
+
+/* ── the readout, on the left: name, role pill, then the line, a divider and the meta row ── */
+.kb-readout { position: absolute; z-index: 3; left: calc(var(--lg-rim) + 3.5%); top: 50%; translate: 0 -50%; width: 29%; pointer-events: none; --c: #3287ff; }
+.kb-info { margin-top: 24px; }
+.kb-name { margin: 0 0 22px; font: 800 clamp(34px, 3.4vw, 60px)/.92 "Inter Tight", system-ui, sans-serif; letter-spacing: -.04em; color: #fff;
+  text-shadow: 0 0 26px color-mix(in srgb, var(--c) 75%, transparent), 0 0 80px color-mix(in srgb, var(--c) 45%, transparent); }
+.kb-name[data-size="xl"] { font-size: clamp(72px, 8.6vw, 156px); }
+.kb-name[data-size="l"] { font-size: clamp(56px, 6vw, 108px); }
+.kb-name[data-size="m"] { font-size: clamp(42px, 4.4vw, 80px); }
+.kb-role { display: inline-block; margin: 0; padding: 9px 18px 8px; border-radius: 999px;
+  border: 1.5px solid color-mix(in srgb, var(--c) 65%, #fff); background: color-mix(in srgb, var(--c) 14%, transparent);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--c) 30%, transparent), inset 0 0 12px color-mix(in srgb, var(--c) 18%, transparent);
+  font: 700 clamp(11px, .85vw, 13px)/1.2 "Inter Tight", system-ui, sans-serif; letter-spacing: .18em; text-transform: uppercase; color: #fff; }
+.kb-desc { margin: 0; max-width: 30em; font: 400 clamp(15px, 1.2vw, 19px)/1.6 "DM Sans", system-ui, sans-serif; color: #d3d9e8; text-wrap: pretty; }
+.kb-rule { width: 82%; height: 1px; margin: 20px 0 16px; border: 0; background: linear-gradient(90deg, rgba(220, 228, 255, .4), rgba(220, 228, 255, 0)); }
+.kb-meta { display: flex; flex-wrap: wrap; gap: 12px 28px; margin: 0; padding: 0; list-style: none;
+  font: 600 clamp(11px, .85vw, 13px)/1.3 "Inter Tight", system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #b4bcd1; }
+.kb-meta li { display: flex; align-items: center; gap: 9px; }
+.kb-meta svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.kb-meta-cat svg { color: var(--c); }
+.kb-readout.on .kb-name, .kb-readout.on .kb-role, .kb-readout.on .kb-info > * { animation: kb-in .5s cubic-bezier(.19, 1, .22, 1) both; }
+.kb-readout.on .kb-role { animation-delay: .05s; } .kb-readout.on .kb-desc { animation-delay: .08s; }
+.kb-readout.on .kb-rule { animation-delay: .11s; } .kb-readout.on .kb-meta { animation-delay: .14s; }
+@keyframes kb-in { from { opacity: 0; transform: translateY(10px); filter: blur(6px); } }
+
+/* ── leader line: orange dots, drawn in with a mask ── */
+.kb-leader { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; pointer-events: none; overflow: visible; opacity: 0;
+  filter: drop-shadow(0 0 4px rgba(255, 138, 61, .75)); }
+.kb-leader-path { stroke: #ff8a3d; stroke-width: 3; stroke-linecap: round; stroke-dasharray: .1 8; }
+.kb-cross circle { fill: none; stroke: #ff8a3d; stroke-width: 1.5; }
+.kb-cross path { stroke: #ff8a3d; stroke-width: 1.5; stroke-linecap: round; }
+.kb-cross .dot { fill: #ff8a3d; stroke: none; }
+.kb-leader-end { fill: #ff8a3d; opacity: 0; }
+
+/* the full list, for screen readers (the canvas itself is decorative) */
+.kb-list { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: 0; padding: 0; }
+
+/* phones and portrait tablets: readout stacked on top, board below */
+@media (max-width: 767px), (orientation: portrait) and (max-width: 1100px) {
+  .kb { padding: 13vh 3vw 3vh; }
+  .kb .kb-panel { display: flex; flex-direction: column; flex: none; min-height: 0; }
+  .kb-readout { order: -1; position: relative; left: auto; top: auto; translate: none; width: auto; min-height: 15em; padding: 96px 26px 0; }   /* clear of the RGB switch */
+  .kb-stage { position: relative; inset: auto; margin: 0 var(--lg-rim) var(--lg-rim); aspect-ratio: 1.1; }
+  .kb-hud .p1 { display: none; }
+  .kb-name[data-size="xl"] { font-size: clamp(64px, 18vw, 120px); }
+  .kb-name[data-size="l"] { font-size: clamp(50px, 13vw, 96px); }
+  .kb-name[data-size="m"] { font-size: clamp(38px, 9.5vw, 70px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kb-readout.on * { animation: none; }
+}

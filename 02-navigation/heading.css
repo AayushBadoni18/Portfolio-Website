@@ -1,0 +1,52 @@
+/* Section heading, played by the scroll (heading.js sets each letter, the eyebrow, --sweep and --hp).
+   Shared by every section with a big white heading above its panel (04 keyboard, 05 book). */
+.sec-head { position: relative; padding: 0 1.6vw 4.2vh; --hp: 0; color: #f3f5fb; }
+.sec-head::before { content: ""; position: absolute; left: -4vw; top: -6vh; width: 70vw; height: 32vh; pointer-events: none; z-index: -1;
+  background: radial-gradient(50% 50% at 35% 55%, rgba(150, 165, 255, .16), rgba(150, 165, 255, 0) 70%); opacity: var(--hp); }
+.sec-head.in::before { animation: sec-breathe 6s ease-in-out 1s infinite; }
+@keyframes sec-breathe { 50% { opacity: .55; } }
+.sec-eyebrow { display: flex; align-items: center; gap: 14px; margin: 0 0 2.2vh; opacity: 0;
+  font: 600 clamp(12px, .95vw, 15px)/1 "Inter Tight", system-ui, sans-serif; letter-spacing: .26em; text-transform: uppercase; color: rgba(214, 222, 255, .78); }
+.sec-dash { width: 34px; height: 1.5px; background: rgba(214, 222, 255, .7); transform-origin: left; transform: scaleX(0); }
+.sec-title { position: relative; margin: 0; font: 800 clamp(46px, 7.4vw, 132px)/.95 "Inter Tight", system-ui, sans-serif; letter-spacing: -.045em; color: #fff;
+  text-shadow: 0 0 22px rgba(255, 255, 255, .28), 0 0 70px rgba(165, 180, 255, .3); }
+.sec-title .w { display: inline-block; white-space: nowrap; }
+.sec-title .ch { display: inline-block; opacity: 0; will-change: transform, filter, opacity; }
+/* a band of light that sweeps across the title at the end of its build (and back, scrolling up) */
+.sec-title::after { content: attr(data-text); position: absolute; inset: 0; pointer-events: none; color: transparent; text-shadow: none;
+  background: linear-gradient(100deg, transparent 40%, rgba(255, 255, 255, .95) 48%, rgba(190, 205, 255, .9) 52%, transparent 60%) no-repeat;
+  background-size: 250% 100%; background-position: calc(160% - var(--sweep, 0) * 220%) 0; -webkit-background-clip: text; background-clip: text; }
+/* optional subheading: rises in as the title finishes forming */
+.sec-sub { margin: 1.4vh 0 0; font: 600 clamp(20px, 2.1vw, 34px)/1.1 "Bricolage Grotesque", "Inter Tight", sans-serif; letter-spacing: -.02em; color: rgba(214, 222, 255, .82);
+  opacity: clamp(0, (var(--hp) - .55) * 3, 1); transform: translateY(calc((1 - clamp(0, (var(--hp) - .55) * 3, 1)) * .5em)); }
+section:not([data-theme="dark"]) > .sec-head .sec-sub { color: #4a5064; }
+/* a few stars twinkling round the heading once it's formed */
+.sec-spark { position: absolute; width: 10px; height: 10px; pointer-events: none; opacity: 0;
+  background: radial-gradient(circle, #fff 0 1px, rgba(255, 255, 255, .5) 1.5px, transparent 3px),
+    linear-gradient(#fff, #fff) center / 1px 100% no-repeat, linear-gradient(#fff, #fff) center / 100% 1px no-repeat;
+  filter: drop-shadow(0 0 4px rgba(190, 205, 255, .9)); }
+.sec-spark.s1 { left: 62%; top: 30%; } .sec-spark.s2 { left: 3%; top: 2%; transform: scale(.7); }
+.sec-spark.s3 { left: 47%; top: 88%; transform: scale(.6); } .sec-spark.s4 { left: 78%; top: 6%; transform: scale(.8); }
+.sec-head.in .sec-spark { animation: sec-twinkle 3.2s ease-in-out infinite; }
+.sec-head.in .s2 { animation-delay: 1.9s; } .sec-head.in .s3 { animation-delay: 2.6s; } .sec-head.in .s4 { animation-delay: 1.3s; } .sec-head.in .s1 { animation-delay: .6s; }
+@keyframes sec-twinkle { 0%, 100% { opacity: 0; } 45%, 55% { opacity: .9; } }
+
+/* on a light section (no data-theme="dark", e.g. 05 book): dark ink, a violet sweep and stars */
+section:not([data-theme="dark"]) > .sec-head { color: #1d2233; }
+section:not([data-theme="dark"]) > .sec-head::before { background: radial-gradient(50% 50% at 35% 55%, rgba(124, 110, 255, .12), rgba(124, 110, 255, 0) 70%); }
+section:not([data-theme="dark"]) > .sec-head .sec-eyebrow { color: rgba(29, 34, 51, .62); }
+section:not([data-theme="dark"]) > .sec-head .sec-dash { background: rgba(29, 34, 51, .5); }
+section:not([data-theme="dark"]) > .sec-head .sec-title { color: #000; text-shadow: none; }
+section:not([data-theme="dark"]) > .sec-head .sec-title::after {
+  background-image: linear-gradient(100deg, transparent 40%, rgba(124, 92, 255, .95) 48%, rgba(255, 138, 61, .9) 52%, transparent 60%); }
+section:not([data-theme="dark"]) > .sec-head .sec-spark {
+  background: radial-gradient(circle, #7c5cff 0 1px, rgba(124, 92, 255, .5) 1.5px, transparent 3px),
+    linear-gradient(#7c5cff, #7c5cff) center / 1px 100% no-repeat, linear-gradient(#7c5cff, #7c5cff) center / 100% 1px no-repeat;
+  filter: drop-shadow(0 0 4px rgba(124, 92, 255, .6)); }
+
+@media (max-width: 767px), (orientation: portrait) and (max-width: 1100px) {
+  .sec-head { padding: 0 3vw 3vh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sec-head.in .sec-spark, .sec-head.in::before { animation: none; }
+}

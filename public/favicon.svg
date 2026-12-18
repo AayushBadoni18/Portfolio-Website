@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="a" x1="330" y1="780" x2="555" y2="440" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#e6ebfb"/><stop offset="1" stop-color="#ffffff"/>
+    </linearGradient>
+    <linearGradient id="leg" x1="555" y1="470" x2="760" y2="815" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#c9d3f4"/><stop offset=".45" stop-color="#5f86ee"/><stop offset="1" stop-color="#2f6bff"/>
+    </linearGradient>
+    <linearGradient id="b" x1="0" y1="440" x2="0" y2="815" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6d87d6"/><stop offset=".5" stop-color="#3f73f0"/><stop offset="1" stop-color="#2f6bff"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#11141d"/>
+  <g transform="translate(-24.9 -25.4) scale(.0914)">
+    <!-- B: top bar (cut parallel to the A), then the two bowls -->
+    <path d="M590 440H660V506H634Z" fill="url(#b)"/>
+    <path d="M655 473H766A78.5 78.5 0 0 1 766 630H650M650 630H809A76 76 0 0 1 809 782H730" fill="none" stroke="url(#b)" stroke-width="66"/>
+    <!-- A: white left leg; blue right leg running down into the B -->
+    <path d="M554 440L327 780H392Q405 780 412 770L555 570Z" fill="url(#a)"/>
+    <path d="M554 440L796 805Q790 815 778 815H718L555 570Z" fill="url(#leg)"/>
+  </g>
+</svg>

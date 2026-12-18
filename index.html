@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aayush Badoni · Full Stack Developer & Competitive Programmer</title>
+<meta name="description" content="Portfolio of Aayush Badoni, an IT student at the Army Institute of Technology, Pune: full stack developer, competitive programmer (Codeforces Specialist) and artist. Projects, achievements, coding profiles and resume.">
+<meta name="author" content="Aayush Badoni">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<!-- link previews (LinkedIn, WhatsApp, X, Slack…) -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="Aayush Badoni · Full Stack Developer & Competitive Programmer">
+<meta property="og:description" content="Projects, achievements, coding profiles and resume of Aayush Badoni.">
+<meta property="og:image" content="/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400..800&family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..600&family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Geist:wght@400..700&family=Geist+Mono:wght@500..600&display=swap">
+<style>
+  html, body { margin: 0; background: #fff; color: #0d1016; font-family: "DM Sans", system-ui, sans-serif; }
+  #bg { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 0; display: block; image-rendering: pixelated; }
+  #site { position: relative; z-index: 1; }
+  .placeholder .panel { display: grid; place-items: center; }
+  .placeholder [data-solid] { font: 600 15px/1 "Inter Tight", system-ui, sans-serif; color: #6b7286; letter-spacing: .02em; }
+</style>
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<main id="site">
+  <section data-section="hero"></section>
+  <!-- placeholders get replaced as each section is built -->
+  <section id="skills" data-theme="dark"></section>
+  <section id="projects"></section>
+  <section id="achievements" data-theme="dark"></section>
+  <section id="profiles" data-theme="dark"></section>
+  <section id="about"></section>
+  <section id="resume"></section>   <!-- 09 + 10: resume and contact share one stage; #contact is inside it -->
+</main>
+<footer id="footer" data-theme="dark" style="position: relative; z-index: 1;"></footer>
+<script type="module">
+  import { createBackground } from './01-background/butterflies.js';
+  import { darkZones } from './01-background/zones.js';
+  import { startLoader } from './loader/loader.js';
+  import { mountNav } from './02-navigation/nav.js';
+  import { framePanel } from './02-navigation/panel.js';
+  import { mountHero, PHOTO } from './03-hero/hero.js';
+  import { mountKeyboard } from './04-keyboard/keyboard.js';
+  import { mountBook } from './05-projects-book/book.js';
+  import { mountCarousel } from './06-carousel/carousel.js';
+  import { mountProfiles } from './07-coding-profiles/bento.js';
+  import { mountDeck } from './08-hobbies/deck.js';
+  import { mountResume } from './09-resume/resume.js';
+  import { mountFooter } from './11-footer/footer.js';
+
+  // the white page waits, unseen, under the loader; the loader hands its butterflies over on exit
+  const site = createBackground(document.getElementById('bg'), { theme: 'light', autostart: false });
+  const hero = mountHero(document.querySelector('[data-section="hero"]'));
+  const keyboard = mountKeyboard(document.getElementById('skills'));
+  mountBook(document.getElementById('projects'), { keyboard });   // the keyboard follows you down into the book
+  mountCarousel(document.getElementById('achievements'));
+  mountProfiles(document.getElementById('profiles'));
+  const deck = mountDeck(document.getElementById('about'));
+  mountResume(document.getElementById('resume'), { deck });   // the hackathon card's laptop is carried down into Resume
+  mountFooter(document.getElementById('footer'));
+  // sections not built yet still get their glass panel, so the page reads as it will
+  document.querySelectorAll('section.placeholder').forEach(framePanel);
+  mountNav();
+  darkZones(site);   // sections marked data-theme="dark" turn the whole environment dark
+  startLoader({ site, assets: { images: [PHOTO] }, onDone: () => hero.reveal() });
+</script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+/* 05 · showreel player (reel.js): a frosted liquid-glass panel (02-navigation/glass.css gives the .lg surface)
+   with the reel inside and a glass cross at its top right. It opens and closes as a circle (clip-path, in JS). */
+.rl-root { --rl-accent: #8d7bff; position: fixed; inset: 0; z-index: 1000; pointer-events: none; visibility: hidden; }
+.rl-root.is-open { visibility: visible; }
+
+.rl-scrim { position: absolute; inset: 0; background: rgba(12, 14, 28, .3); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px);
+  opacity: 0; transition: opacity .5s ease; }
+.rl-root.is-open .rl-scrim { opacity: 1; pointer-events: auto; }
+.rl-root.is-closing .rl-scrim { opacity: 0; pointer-events: none; transition-duration: .45s; }
+
+/* the panel. .lg sets position: relative, so this needs the extra class to stay fixed */
+.rl-root .rl { position: fixed; left: 50%; top: 50%; translate: -50% -50%; box-sizing: border-box; pointer-events: auto;
+  width: min(1080px, 90vw, calc((88vh - 28px) * 16 / 9 + 28px)); padding: 14px; border-radius: 30px; }
+
+/* --rl-poster (reel.js): public/reels/<id>-poster.webp, the reel's first frame, dimmed under the spinner until the reel is ready */
+.rl-screen { position: relative; aspect-ratio: 16 / 9; border-radius: 18px; overflow: hidden;
+  background: linear-gradient(rgba(5, 6, 12, .35), rgba(5, 6, 12, .35)), var(--rl-poster, none) center / cover no-repeat, #05060c;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .45), 0 12px 32px -14px rgba(10, 14, 40, .55); }
+.rl-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; pointer-events: none; opacity: 0; transition: opacity .6s ease .1s; }
+.rl-root.is-ready .rl-frame { opacity: 1; }
+.rl-load { position: absolute; inset: 0; display: grid; place-items: center; transition: opacity .4s; }
+.rl-load i { width: 34px; height: 34px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .15); border-top-color: var(--rl-accent); animation: rl-spin .9s linear infinite; }
+.rl-root.is-ready .rl-load { opacity: 0; pointer-events: none; }
+@keyframes rl-spin { to { rotate: 360deg; } }
+
+/* the glass cross, sitting on the reel's top-right corner */
+.rl-root .rl-x { position: absolute; top: 26px; right: 26px; z-index: 2; width: 44px; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 50%;
+  display: grid; place-items: center; cursor: pointer; color: #fff; transition: scale .25s cubic-bezier(.3, 1.6, .5, 1); }
+.rl-x svg { position: relative; z-index: 1; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .45)); }
+.rl-x:hover { scale: 1.08; } .rl-x:active { scale: .94; }
+.rl-x:focus-visible { outline: 2px solid var(--rl-accent); outline-offset: 3px; }
+
+@media (max-width: 640px) {
+  .rl-root .rl { width: 94vw; padding: 9px; border-radius: 22px; }
+  .rl-screen { border-radius: 14px; }
+  .rl-root .rl-x { top: 17px; right: 17px; width: 36px; height: 36px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rl-scrim, .rl-frame { transition: none; }
+  .rl-load i { animation: none; }
+}

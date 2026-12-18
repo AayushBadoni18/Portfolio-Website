@@ -1,0 +1,40 @@
+/* Section panel: frosted glass covering ~81% of the section, 22px liquid-glass bezel (see panel.js) */
+.has-panel { position: relative; display: flex; min-height: 100vh; padding: 5vh 5vw; box-sizing: border-box; }
+.panel { flex: 1; min-width: 0; border-radius: 40px; --lg-rim: 22px;
+  -webkit-backdrop-filter: blur(16px) saturate(1.25); backdrop-filter: blur(16px) saturate(1.25);   /* fallback (no refraction) */
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, .7),
+    inset 3px 4px 3px -1px rgba(255, 255, 255, .95),
+    inset -3px -4px 3px -1px rgba(255, 255, 255, .7),
+    0 0 0 .5px rgba(20, 30, 70, .12),
+    0 30px 70px rgba(20, 30, 70, .14), 0 6px 18px rgba(20, 30, 70, .08); }
+.panel.lg-refract { -webkit-backdrop-filter: var(--lg-filter); backdrop-filter: var(--lg-filter); }
+/* the frosted middle: milky enough that butterflies read as soft colour, never as shapes behind text */
+.panel { --panel-r: 40px; border-radius: var(--panel-r); }
+/* inner corners concentric with the outer ones (radius − rim), so the bezel is the same width all the way round */
+.panel.lg::before { border-radius: calc(var(--panel-r) - var(--lg-rim));
+  background: linear-gradient(180deg,   /* milky by day → night-blue smoke, in step with --dark (see glass.css) */
+    color-mix(in srgb, rgba(255, 255, 255, .66), rgba(24, 28, 46, .62) calc(var(--dark, 0) * 100%)),
+    color-mix(in srgb, rgba(247, 248, 255, .58), rgba(10, 13, 24, .58) calc(var(--dark, 0) * 100%)));
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .55), 0 2px 6px rgba(20, 30, 70, .08), inset 0 1px 0 rgba(255, 255, 255, .9); }
+/* the bezel's reflections, scaled up for the thicker rim */
+.panel.lg::after { background:
+    radial-gradient(260px 180px at var(--lg-mx, 50%) var(--lg-my, -200px), rgba(255, 255, 255, .8), rgba(255, 255, 255, 0) 70%),   /* only follows the cursor; no blob parked in a corner */
+    linear-gradient(135deg, rgba(255, 255, 255, .75), rgba(255, 255, 255, .06) 22%, rgba(200, 210, 255, .04) 70%, rgba(255, 255, 255, .5)); }
+
+/* dark environment: smoked glass, same bezel. The frosted middle stays frosted, just tinted night-blue. */
+html.is-dark .panel {
+  box-shadow:
+    inset 0 0 0 1px rgba(190, 205, 255, .2),
+    inset 3px 4px 3px -1px rgba(220, 230, 255, .34),
+    inset -3px -4px 3px -1px rgba(160, 175, 255, .14),
+    0 0 0 .5px rgba(0, 0, 0, .5),
+    0 30px 70px rgba(0, 0, 10, .5), 0 6px 18px rgba(0, 0, 10, .3); }
+html.is-dark .panel.lg::before {
+  box-shadow: 0 0 0 1px rgba(170, 185, 255, .1), 0 2px 6px rgba(0, 0, 10, .35), inset 0 1px 0 rgba(200, 215, 255, .12); }
+html.is-dark .panel.lg::after { opacity: .3; }
+
+@media (max-width: 767px) {
+  .has-panel { min-height: 0; padding: 3vh 3vw; }
+  .panel { --panel-r: 30px; }
+}

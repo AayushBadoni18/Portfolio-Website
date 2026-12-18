@@ -1,0 +1,51 @@
+/* 08 · Off the clock: heading (shared), then five glass cards straight on the butterflies. Light section. */
+.oc { position: relative; padding: 14vh 2.5vw 16vh; box-sizing: border-box; color: #1d2233; }
+.oc-grid { position: relative; z-index: 1; display: flex; flex-wrap: wrap; justify-content: center; gap: 34px 30px; max-width: 1180px; margin: 4vh auto 0; }
+
+/* a card: arrives with the scroll (--in), settles slightly crooked, squares up on hover */
+.oc-card { --in: 0; --draw: 0; width: 340px; max-width: 100%;
+  opacity: var(--in);
+  transform: translateY(calc(var(--dy) + (1 - var(--in)) * 90px)) rotate(calc(var(--rot) * (1.6 - var(--in) * 1.25))); }
+.oc-in { position: relative; height: 100%; box-sizing: border-box; padding: 18px 18px 24px; border-radius: 26px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, .86), rgba(250, 251, 255, .66));
+  -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .9), inset 0 1px 0 #fff, 0 0 0 .5px rgba(20, 30, 70, .1), 0 20px 44px -24px rgba(20, 30, 70, .4);
+  transition: transform .5s cubic-bezier(.2, .8, .2, 1), box-shadow .35s; }
+.oc-card:hover .oc-in { transform: translateY(-10px) rotate(calc(var(--rot) * -.35));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a) 45%, white), inset 0 1px 0 #fff, 0 0 0 .5px rgba(20, 30, 70, .1), 0 30px 56px -26px color-mix(in srgb, var(--a) 60%, rgba(20, 30, 70, .5)); }
+
+/* the drawing sits in a soft tint of the card's colour and draws itself with --draw */
+.oc-art { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; box-sizing: border-box; padding: 18px 26px; border-radius: 18px; overflow: visible;
+  background: radial-gradient(120% 90% at 50% 100%, color-mix(in srgb, var(--a) 18%, transparent), color-mix(in srgb, var(--a) 6%, transparent)); }
+.oc-art .ln { fill: none; stroke: var(--a); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 1 1; stroke-dashoffset: calc(1 - var(--draw)); }
+.oc-in h3 { margin: 20px 4px 8px; font: 600 clamp(26px, 2.2vw, 32px)/1.05 "Fraunces", Georgia, serif; letter-spacing: -.01em; color: #10131d; }
+.oc-in p { margin: 0 4px; font: 400 16px/1.55 "Inter Tight", system-ui, sans-serif; color: #4a5064; }
+
+/* hover: each drawing does its thing */
+.oc-art g { transform-box: view-box; }
+.art-pencil .pencil { animation: oc-scribble .5s ease-in-out infinite alternate paused; }
+.art-book .page { transform-origin: 60px 0; animation: oc-turn 1.6s cubic-bezier(.5, 0, .3, 1) infinite paused; }
+.art-gears .g1 { transform-origin: 46px 52px; animation: oc-spin 6s linear infinite paused; }
+.art-gears .g2 { transform-origin: 82px 28px; animation: oc-spin 3.7s linear infinite reverse paused; }
+.art-mic .w1, .art-mic .w2 { animation: oc-hum 1.2s ease-in-out infinite paused; }
+.art-mic .w2 { animation-delay: .2s; }
+.art-flag .cloth { transform-origin: 40px 22px; animation: oc-wave 1s ease-in-out infinite alternate paused; }
+.oc-card:hover .oc-art * { animation-play-state: running; }
+@keyframes oc-scribble { from { transform: translate(0, 0); } 50% { transform: translate(-3px, 2px); } to { transform: translate(2px, -1px); } }
+@keyframes oc-turn { 0%, 15% { transform: scaleX(1); } 60%, 100% { transform: scaleX(-1); } }
+@keyframes oc-spin { to { transform: rotate(360deg); } }
+@keyframes oc-hum { 50% { opacity: .2; } }
+@keyframes oc-wave { from { transform: skewY(-5deg) scaleX(.94); } to { transform: skewY(5deg) scaleX(1.04); } }
+
+/* phones: one column, no stagger */
+@media (max-width: 767px) {
+  .oc { padding-inline: 7vw; }
+  .oc-grid { gap: 26px; }
+  .oc-art { aspect-ratio: 16 / 10; padding: 12px 40px; }
+  .oc-card { --dy: 0px !important; width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .oc-card, .oc-in { transition: none; }
+  .oc-art * { animation: none !important; }
+}

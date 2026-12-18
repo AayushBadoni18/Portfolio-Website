@@ -1,0 +1,120 @@
+/* 03 · Hero: photo in the middle, "Aayush Badoni •" looping over the body, bio + location on the left, roles on the right */
+#hero { position: relative; height: 100vh; min-height: 620px; overflow: hidden; }
+#hero > * { position: absolute; }
+#hero canvas { pointer-events: none; }
+#hero .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* back → front: name · photo · text and boxes */
+.hero-photo { z-index: 2; top: -4%; left: 50%; transform: translateX(-50%); height: 122%; width: auto; max-width: none;   /* 30% bigger; the bottom runs off */
+  user-select: none; -webkit-user-drag: none; will-change: transform;
+  /* a soft shadow that fades away from the body: wide and light, plus a closer, darker one */
+  filter: drop-shadow(0 34px 70px rgba(12, 16, 48, .42)) drop-shadow(0 10px 24px rgba(12, 16, 48, .30)) drop-shadow(0 2px 6px rgba(12, 16, 48, .18)); }
+/* the strip the photo stands on: hides where the photo is cut, and carries the highlights */
+#hero { --strip: 58px; }
+.hero-strip { z-index: 6; left: 0; right: 0; bottom: 0; height: var(--strip); display: flex; align-items: center; overflow: hidden;
+  background: #0d1016; color: #fff; box-shadow: 0 -10px 30px rgba(12, 16, 48, .18); }
+.hero-strip::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: linear-gradient(90deg, #3287ff, #965fff, #ff7ab6); }
+.strip-track { display: flex; align-items: center; flex: none; white-space: nowrap; animation: strip-run 60s linear infinite;
+  font: 600 16px/1 "Inter Tight", system-ui, sans-serif; letter-spacing: .01em; }
+.strip-track span { padding: 0 26px; }
+.strip-track i { font-style: normal; font-size: 13px; color: #8f86ff; }
+@keyframes strip-run { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.hero-name { z-index: 1;   /* behind the body */ left: 0; right: 0; bottom: calc(var(--strip) + 2.5vh); margin: 0; user-select: none; pointer-events: none;
+  font: 700 min(22vh, 19vw)/1 "Inter Tight", system-ui, sans-serif; letter-spacing: -.03em; height: 1em; }
+.hero-track { position: absolute; left: 0; top: 0; display: flex; white-space: nowrap; will-change: transform; transform-origin: 50% 100%;
+  color: #fff; -webkit-text-stroke: .05em #0d1016; paint-order: stroke fill;   /* white, thick black outline (outside the letters) */
+  text-shadow: 0 .03em .08em rgba(20, 25, 70, .30), 0 .008em .02em rgba(20, 25, 70, .22); }
+.hero-track .sep { padding: 0 .14em; }
+/* About me: straight on the background, in the space left of the body */
+.hero-about { z-index: 5; left: 5vw; top: 18%; width: clamp(260px, 29vw, 450px);
+  text-shadow: 0 0 10px rgba(255, 255, 255, .95), 0 0 22px rgba(255, 255, 255, .8); }   /* soft halo so passing butterflies don't hurt reading */
+.about-label { display: flex; align-items: center; gap: 12px; margin: 0 0 14px;
+  font: 700 13px/1 "Inter Tight", system-ui, sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #4a5370; }
+.about-label::before { content: ""; width: 28px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, #3287ff, #965fff); }
+.about-text { margin: 0; font: 450 clamp(15px, 1.25vw, 19px)/1.6 "Inter Tight", system-ui, sans-serif; letter-spacing: -.005em; color: #2a3042;
+  text-wrap: pretty; }
+.about-text b { font-weight: 700; color: #0d1016; }
+.hero-roles.dragging { cursor: grabbing; }
+
+/* Located in India: dark pill hugging the left edge, globe ringed in saffron · white · green */
+.hero-location { z-index: 5; left: 0; top: 63%; transform: translateY(-50%); display: flex; align-items: center; gap: 30px;
+  padding: 24px 24px 24px 34px; border-radius: 0 999px 999px 0; background: #1c1d20; color: #fff;
+  box-shadow: 0 22px 50px rgba(12, 16, 48, .38), 0 6px 14px rgba(12, 16, 48, .24); }
+.hero-location p { margin: 0; font: 700 22px/1.2 "Inter Tight", system-ui, sans-serif; letter-spacing: -.01em; }
+.hero-globe { --g: 62px; position: relative; flex: none; display: grid; place-items: center; width: var(--g); height: var(--g); margin: 15px;
+  border-radius: 50%; background: #999da3;
+  box-shadow: 0 0 0 5px #138808, 0 0 0 10px #fff, 0 0 0 15px #ff9933; }   /* green · white · saffron, inside → out */
+/* the ball: white outline, rocks gently side to side */
+.g-ball { position: relative; width: 56%; height: 56%; border-radius: 50%; overflow: hidden; box-shadow: inset 0 0 0 2px #fff;
+  animation: g-rock 5.4s cubic-bezier(.35, 0, .65, 1) infinite; }
+.g-ball i { position: absolute; left: 50%; top: 50%; translate: -50% -50%; box-sizing: border-box; }
+/* meridians: a curve that narrows to a line, then bulges out the other side, like a turning globe */
+.g-mer { width: 100%; height: 100%; border-radius: 50%; border: 2px solid transparent; border-left-color: #fff;
+  animation: g-turn 2.7s linear infinite; }
+.g-mer:nth-child(2) { animation-delay: -.9s; } .g-mer:nth-child(3) { animation-delay: -1.8s; }
+.g-lat { width: 150%; height: 56%; border-radius: 50%; border: 2px solid #fff; }   /* latitude curves */
+.g-eq  { width: 150%; height: 2px; background: #fff; }                              /* equator */
+@keyframes g-turn {
+  0%     { width: 100%; border-left-color: #fff; border-right-color: transparent; }
+  49.9%  { width: 0%;   border-left-color: #fff; border-right-color: transparent; }
+  50%    { width: 0%;   border-left-color: transparent; border-right-color: #fff; }
+  100%   { width: 100%; border-left-color: transparent; border-right-color: #fff; }
+}
+@keyframes g-rock { 0%, 100% { rotate: 15deg; } 50% { rotate: -15deg; } }
+
+/* roles: liquid glass, draggable */
+.hero-roles { z-index: 5; right: 5vw; top: 32%; padding: 28px 36px 30px 30px; border-radius: 30px; color: #0d1016; }
+.hero-roles.is-draggable { cursor: grab; touch-action: none; user-select: none; }
+.hero-roles svg { display: block; width: clamp(34px, 3vw, 48px); height: auto; margin-bottom: clamp(16px, 3.4vh, 34px); }
+.hero-roles p { margin: 0; font: 500 clamp(18px, 1.9vw, 30px)/1.3 "DM Sans", system-ui, sans-serif; letter-spacing: -.01em; }
+
+/* scroll cue, just above the name; fades once you start scrolling */
+.hero-scroll { z-index: 5; right: 5vw; bottom: calc(var(--strip) + 2.5vh + min(22vh, 19vw) + 18px); display: flex; align-items: center; gap: 8px;
+  font: 600 15px/1 "Inter Tight", system-ui, sans-serif; letter-spacing: .02em; color: #0d1016; }
+.hero-scroll span { display: inline-block; animation: cue-bob 1.6s ease-in-out infinite; }
+@keyframes cue-bob { 0%, 100% { transform: translateY(-2px); } 50% { transform: translateY(4px); } }
+
+/* entrance, as on dennissnellenberg.com: everything rises from 50vh below, expo ease-out, 0.05 s apart */
+#hero .once-in { transition: translate 1s cubic-bezier(.19, 1, .22, 1); }
+#hero .hero-scroll { transition: translate 1s cubic-bezier(.19, 1, .22, 1), opacity .4s ease; }
+#hero .hero-scroll.gone { opacity: 0; }
+#hero:not(.is-in) .once-in { translate: 0 50vh; }
+#hero.is-in .hero-name     { transition-delay: .05s; }
+#hero.is-in .hero-about    { transition-delay: .1s; }
+#hero.is-in .hero-location { transition-delay: .15s; }
+#hero.is-in .hero-roles    { transition-delay: .2s; }
+#hero.is-in .hero-scroll   { transition-delay: .25s, 0s; }
+
+@media (max-width: 1100px) and (min-width: 768px) {
+  .hero-roles { top: 40%; }   /* narrower screens: beside the jaw, clear of the scroll cue */
+  .hero-location { top: 70%; }
+  .hero-about { width: 26vw; }   /* stays clear of the hair */
+}
+/* phones and portrait tablets: the hero splits in two. First screen: photo, with the name running behind the head.
+   Below it, on the white background: roles, location, About me. (keep in sync with `stacked` in hero.js) */
+@media (max-width: 767px), (orientation: portrait) and (max-width: 1100px) {
+  #hero { height: auto; min-height: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 22px;
+    padding: calc(100svh + 30px) 6vw 56px; box-sizing: border-box; --strip: 50px; }
+  .hero-strip { top: calc(100svh - var(--strip)); bottom: auto; }   /* the photo stands on it at the end of the first screen */
+  .strip-track { font-size: 14px; } .strip-track span { padding: 0 18px; }
+  #hero > .hero-roles, #hero > .hero-location, #hero > .hero-about { position: relative; inset: auto; transform: none; }
+  #hero:not(.is-in) .once-in { translate: 0 10vh; }
+  .hero-photo { top: 6svh; bottom: auto; height: 94svh; }
+  .hero-name { font-size: 25vw; top: 21svh; bottom: auto; }   /* behind the head: shows either side of it */
+  .hero-roles { order: 1; padding: 18px 22px; border-radius: 24px; }
+  .hero-location { order: 2; }
+  .hero-about { order: 3; margin-top: 8px; }
+  .hero-roles svg { width: 28px; margin-bottom: 12px; }
+  .hero-roles p { font-size: 18px; }
+  .hero-location { margin-left: -6vw; gap: 18px; padding: 14px 16px 14px 6vw; }
+  .hero-location p { font-size: 17px; }
+  .hero-globe { width: 44px; height: 44px; margin: 12px; box-shadow: 0 0 0 4px #138808, 0 0 0 8px #fff, 0 0 0 12px #ff9933; }
+  .hero-about { width: auto; max-width: 34em; }
+  .about-label { margin-bottom: 10px; }
+  .about-text { font-size: 16px; line-height: 1.6; }
+  .hero-scroll { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #hero .once-in { transition: none; translate: none !important; }
+  .g-ball, .g-mer, .hero-scroll span, .strip-track { animation: none; }
+}

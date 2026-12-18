@@ -1,0 +1,86 @@
+@font-face { font-family: "Humane"; font-weight: 700; font-display: swap; src: url("./fonts/Humane-Bold.woff") format("woff"); }   /* the ring's centre word (Rajesh Rajput, freeware) */
+/* 06 · Achievements: heading (shared, 02-navigation/heading.css), then a tall track whose sticky frame holds
+   the glass panel with the ring. Light section, like the book before it. */
+.ac { position: relative; padding: 14vh 2.5vw 0; box-sizing: border-box; color: #1d2233; }
+.ac-track { position: relative; height: 420vh; }   /* 180vh of it plays the entrance (carousel.js SEQ) */
+.ac-pin { position: sticky; top: 0; height: 100vh; height: 100svh; display: flex; flex-direction: column; padding: 96px 0 3vh; box-sizing: border-box; }
+.ac .ac-panel { position: relative; flex: 1 1 auto; min-height: 0; }
+
+.ac-stage { position: absolute; inset: var(--lg-rim); border-radius: calc(var(--panel-r) - var(--lg-rim)); overflow: hidden; z-index: 1;
+  touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; --glow: #8d7bff; }
+.ac-stage.is-over { cursor: pointer; }
+.ac-stage.is-grabbing { cursor: grabbing; }
+.ac.is-open .ac-stage { cursor: default; }
+/* the front card's colour, glowing behind the ring */
+.ac-stage::before { content: ""; position: absolute; inset: 0; pointer-events: none; transition: background .9s ease;
+  background: radial-gradient(42% 50% at 50% 52%, color-mix(in srgb, var(--glow) 20%, transparent), transparent 72%); }
+.ac-ring, .ac-focus { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.ac-focus { pointer-events: none; z-index: 2; }
+.ac-scrim { position: absolute; inset: 0; z-index: 1; background: rgba(244, 245, 252, .38); opacity: 0; pointer-events: none; }
+
+/* how to use it: a glass pill under the ring */
+.ac .ac-hint { position: absolute; z-index: 3; left: 50%; bottom: 24px; translate: -50% 0; margin: 0; display: flex; align-items: center; gap: 10px;
+  padding: 12px 20px 12px 16px; border-radius: 999px; white-space: nowrap; pointer-events: none;
+  font: 700 12px/1 "Inter Tight", system-ui, sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #1d2233; }
+.ac-hint svg { position: relative; z-index: 1; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+  animation: ac-nudge 2.4s ease-in-out infinite; }
+@keyframes ac-nudge { 0%, 100% { translate: -2px 0; } 50% { translate: 2px 0; } }
+
+/* the story, on the right */
+.ac .ac-desc { position: absolute; z-index: 3; left: 52%; right: 5%; top: 50%; margin-top: 0; translate: 0 -50%; padding: 30px 32px 28px; border-radius: 28px;
+  box-sizing: border-box; opacity: 0; visibility: hidden; pointer-events: none; color: #10131d; --c: #5b82ff; max-height: calc(100% - 48px); overflow: auto; }
+.ac.is-open .ac-desc { pointer-events: auto; }
+.ac-desc > * { position: relative; z-index: 1; }
+.ac-who { display: flex; align-items: center; gap: 12px; margin: 0; font: 700 12px/1.2 "Inter Tight", system-ui, sans-serif; letter-spacing: .2em; text-transform: uppercase;
+  color: color-mix(in srgb, var(--c) 70%, #10131d); }
+.ac-who canvas { flex: none; width: 42px; height: 42px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(16, 19, 29, .08), 0 6px 14px -8px rgba(10, 14, 40, .45); }
+.ac-desc h3 { margin: 18px 0 8px; font: 600 clamp(30px, 3.6vw, 56px)/1 "Fraunces", serif; letter-spacing: -.015em; }
+.ac-sub { margin: 0 0 18px; font: 400 clamp(15px, 1.3vw, 19px)/1.35 "Fraunces", serif; color: #4a5064; }
+.ac-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.ac-chips span { padding: 8px 12px; border-radius: 99px; background: rgba(16, 19, 29, .06); font: 600 12px/1 "Inter Tight", system-ui, sans-serif; color: #4a5064; }
+.ac-chips b { color: #10131d; margin-right: 6px; }
+.ac-story { margin: 0 0 22px; font: 400 clamp(14px, 1.15vw, 16.5px)/1.6 "Inter Tight", system-ui, sans-serif; color: #4a5064; }
+.ac-acts { display: flex; gap: 10px; align-items: center; }
+.ac-btn { padding: 13px 18px; border: 0; border-radius: 99px; cursor: pointer; font: 700 13px/1 "Inter Tight", system-ui, sans-serif;
+  background: color-mix(in srgb, var(--c) 85%, #10131d); color: #fff; box-shadow: 0 10px 22px -12px var(--c); transition: transform .2s, box-shadow .2s; }
+.ac-btn:hover { transform: translateY(-1px); box-shadow: 0 14px 26px -12px var(--c); }
+.ac-btn.ac-prev { width: 44px; padding: 13px 0; background: rgba(16, 19, 29, .07); color: #10131d; box-shadow: none; }
+.ac-btn:focus-visible, .ac .ac-x:focus-visible, .ac-sr button:focus-visible { outline: 2px solid #ff8a3d; outline-offset: 3px; }
+
+/* the glass cross */
+.ac .ac-x { position: absolute; z-index: 4; top: 18px; right: 18px; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center;
+  opacity: 0; pointer-events: none; cursor: pointer; color: #10131d; }
+.ac.is-open .ac-x { pointer-events: auto; }
+.ac-x svg { position: relative; z-index: 1; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+
+/* keyboard: one button per card, out of sight until it has focus */
+.ac-sr { position: absolute; z-index: 5; left: 24px; bottom: 24px; margin: 0; padding: 0; list-style: none; }
+.ac-sr button { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; padding: 0; }
+.ac-sr button:focus-visible { width: auto; height: auto; clip-path: none; padding: 10px 16px; border-radius: 99px; background: #10131d; color: #fff;
+  font: 700 12px/1 "Inter Tight", system-ui, sans-serif; letter-spacing: .06em; }
+
+/* dark section (data-theme="dark"): the glass goes smoked, so its ink goes light */
+html.is-dark .ac .ac-hint, html.is-dark .ac .ac-x, html.is-dark .ac .ac-desc { color: #f3f5fb; }
+html.is-dark .ac-sub, html.is-dark .ac-story { color: #b9c0d4; }
+html.is-dark .ac-who { color: color-mix(in srgb, var(--c) 55%, #fff); }
+html.is-dark .ac-chips span { background: rgba(255, 255, 255, .08); color: #c9cfe0; }
+html.is-dark .ac-chips b { color: #fff; }
+html.is-dark .ac-btn.ac-prev { background: rgba(255, 255, 255, .1); color: #fff; }
+html.is-dark .ac-scrim { background: rgba(6, 8, 18, .42); }
+.ac-dots { z-index: 0; }
+
+@media (max-width: 767px), (orientation: portrait) and (max-width: 1100px) {
+  .ac { padding: 10vh 3vw 0; }
+  .ac-track { height: 380vh; }
+  .ac-pin { padding: 76px 0 2vh; }
+  /* the story is a sheet that rises from the bottom; the card sits above it */
+  .ac .ac-desc { left: 0; right: 0; top: auto; bottom: 0; translate: none; max-height: 54%; padding: 22px 22px 20px; border-radius: 24px 24px 0 0; }
+  .ac-desc h3 { margin: 12px 0 6px; font-size: 28px; }
+  .ac-sub { margin-bottom: 12px; }
+  .ac-chips, .ac-story { margin-bottom: 14px; }
+  .ac .ac-hint { bottom: 16px; padding: 10px 16px 10px 12px; font-size: 10px; letter-spacing: .12em; }
+  .ac .ac-x { top: 12px; right: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac-hint svg { animation: none; }
+}

@@ -1,0 +1,91 @@
+/* 05 · Projects book: heading (shared, 02-navigation/heading.css), then a tall track whose sticky frame
+   holds the glass panel with the book, the dot matrix and the bar under it. The keyboard docks in the same frame.
+   The section is light (no data-theme="dark"), so it flows straight on from the sections around it. */
+@property --bk-glow { syntax: '<color>'; inherits: true; initial-value: #e6c07a; }
+.bk { position: relative; padding: 14vh 2.5vw 0; box-sizing: border-box; color: #1d2233; }
+.bk-track { position: relative; }
+.bk-pin { position: sticky; top: 0; height: 100vh; height: 100svh; display: flex; flex-direction: column; padding: 96px 0 3vh; box-sizing: border-box; }
+.bk .bk-panel { position: relative; flex: 1 1 auto; min-height: 0; transition: --bk-glow .9s ease; }
+
+.bk-stage { position: absolute; inset: var(--lg-rim); border-radius: calc(var(--panel-r) - var(--lg-rim)); overflow: hidden; z-index: 1; }
+/* the chapter's colour, glowing softly behind the book */
+.bk-stage::before { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(46% 52% at 45% 45%, color-mix(in srgb, var(--bk-glow) 24%, transparent), transparent 72%); }
+.bk-matrix, .bk-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+
+/* real links over the page's buttons (and the contents entries), shown on the open spread */
+.bk-links { position: absolute; inset: 0; pointer-events: none; }
+.bk-link { position: absolute; display: block; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer;
+  pointer-events: none; visibility: hidden; transition: box-shadow .25s, background-color .25s; }
+.bk-link.on { pointer-events: auto; visibility: visible; }
+a.bk-link:hover, button.bk-reel:hover { box-shadow: 0 0 0 3px rgba(255, 255, 255, .75), 0 0 26px rgba(255, 255, 255, .45); }
+button.bk-reel:hover { background: transparent; }
+button.bk-link:hover { background: rgba(29, 34, 51, .06); }
+.bk-link:focus-visible { outline: 2px solid #ff8a3d; outline-offset: 3px; }
+@media (pointer: coarse) { .bk-link::after { content: ""; position: absolute; inset: -10px -4px; } }   /* phone pages draw these ~20px tall */
+
+/* the bar under the book: how to read it (scroll), and where you are (arrows + page dots) */
+/* clear liquid glass (02-navigation/glass.js + .lg-clear): only the refracting rim, no frosted middle, so the ink follows what's
+   behind it: light on the open book's dark drop shadow, dark on the light panel while the book is closed (.bk-closed, book.js).
+   .bk .bk-nav beats .lg's position: relative; its own --lg-rim is the bar's 8px bezel, so the offset is fixed */
+.bk .bk-nav { position: absolute; z-index: 3; left: var(--bk-cx, 45%); bottom: 26px; translate: -50% 0;
+  display: flex; align-items: center; gap: 16px; padding: 9px 9px 9px 22px; border-radius: 999px; white-space: nowrap; color: #eef1fb; }
+.bk .bk-nav.bk-closed { color: #1d2233; }
+.bk-hint { margin: 0; display: flex; align-items: center; gap: 11px; font: 700 12px/1 "Inter Tight", system-ui, sans-serif; letter-spacing: .16em; text-transform: uppercase;
+  text-shadow: 0 1px 10px rgba(10, 14, 30, .55); transition: color .5s, text-shadow .5s; }
+/* closed, the right end runs onto the start of the book's shadow: a tight light halo keeps the dark ink legible there */
+.bk-closed .bk-hint { text-shadow: 0 0 2px rgba(255, 255, 255, .95), 0 0 6px rgba(255, 255, 255, .85), 0 0 14px rgba(255, 255, 255, .6); }
+.bk-mouse { position: relative; flex: none; width: 17px; height: 26px; border: 2px solid currentColor; border-radius: 10px; box-sizing: border-box; }
+.bk-mouse i { position: absolute; left: 50%; top: 4px; width: 3px; height: 6px; margin-left: -1.5px; border-radius: 2px; background: var(--bk-glow); animation: bk-wheel 1.6s ease-in-out infinite; }
+@keyframes bk-wheel { 0% { translate: 0 0; opacity: 1; } 65% { translate: 0 8px; opacity: 0; } 100% { translate: 0 0; opacity: 0; } }
+.bk-dots { display: flex; align-items: center; gap: 2px; padding-left: 12px; border-left: 1px solid rgba(255, 255, 255, .22); transition: border-color .5s; }
+.bk-closed .bk-dots { border-left-color: rgba(29, 34, 51, .14); }
+.bk-dot { display: inline-flex; align-items: center; height: 36px; margin: 0; padding: 0 9px; border: 0; border-radius: 999px; background: transparent; color: #1d2233; cursor: pointer;
+  transition: background-color .35s; }
+/* hovering a dot writes its name round it, turning slowly */
+.bk-ring { position: absolute; left: 50%; top: 50%; width: 96px; height: 96px; translate: -50% -50%; overflow: visible; pointer-events: none;
+  opacity: 0; scale: .6; rotate: -40deg; transition: opacity .25s, scale .35s cubic-bezier(.3, 1.5, .5, 1), rotate .5s; }
+.bk-ring text { font: 700 10.5px "Inter Tight", system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; fill: #fff;
+  stroke: var(--c); stroke-width: 1px; stroke-linejoin: round; paint-order: stroke; }
+.bk-dot:hover .bk-ring, .bk-dot:focus-visible .bk-ring { opacity: 1; scale: 1; rotate: 0deg; animation: bk-spin 9s linear .4s infinite; }
+@keyframes bk-spin { to { rotate: 360deg; } }
+.bk-dot i { position: relative; flex: none; width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--c); box-sizing: border-box; transition: background-color .3s, box-shadow .3s, scale .25s cubic-bezier(.3, 1.6, .5, 1); }
+.bk-dot span { max-width: 0; overflow: hidden; opacity: 0; font: 700 12px/1 "Inter Tight", system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase;
+  transition: max-width .45s cubic-bezier(.3, .8, .3, 1), opacity .3s, margin .45s; }
+.bk-dot.on { background: color-mix(in srgb, var(--c) 24%, rgba(255, 255, 255, .4)); }
+.bk-dot.on i { background: var(--c); box-shadow: 0 0 12px var(--c); }
+.bk-dot.on span { max-width: 170px; opacity: 1; margin-left: 9px; }
+.bk-dot:hover i, .bk-dot:focus-visible i { scale: 1.3; }
+.bk-dot:focus-visible, .bk-arrow:focus-visible { outline: 2px solid #ff8a3d; outline-offset: 2px; }
+/* page arrows on the book's left and right edges (fitCamera sets --bk-al / --bk-ar / --bk-ay) */
+.bk-side { position: absolute; z-index: 2; top: var(--bk-ay, 45%); translate: -50% -50%; display: grid; place-items: center; width: 52px; height: 52px;
+  margin: 0; padding: 0; border: 0; border-radius: 50%; color: #fff; cursor: pointer;
+  background: rgba(17, 21, 37, .5); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  box-shadow: 0 10px 26px -10px rgba(10, 14, 30, .55), inset 0 0 0 1px rgba(255, 255, 255, .18);
+  transition: background-color .25s, opacity .3s, scale .25s cubic-bezier(.3, 1.6, .5, 1); }
+.bk-side[data-step="-1"] { left: var(--bk-al, 4%); }
+.bk-side[data-step="1"] { left: var(--bk-ar, 80%); }
+.bk-side svg { width: 22px; height: 22px; }
+.bk-side:hover:not(:disabled) { background: rgba(17, 21, 37, .78); scale: 1.08; }
+.bk-side:disabled { opacity: 0; pointer-events: none; }
+
+/* everything in the book, for screen readers (the canvas is decorative) */
+.bk-list { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: 0; padding: 0; }
+
+/* phones and portrait tablets: one page at a time, the keyboard docked under it */
+@media (max-width: 767px), (orientation: portrait) and (max-width: 1100px) {
+  .bk { padding: 10vh 3vw 0; }
+  .bk-pin { padding: 84px 0 2vh; }
+  .bk-stage::before { background: radial-gradient(56% 36% at 50% 36%, color-mix(in srgb, var(--bk-glow) 24%, transparent), transparent 72%); }
+  .bk .bk-nav { left: 50%; bottom: auto; top: 67%; padding: 7px; gap: 0; color: #1d2233; }   /* on the light panel here: dark ink */
+  .bk-hint { display: none; }
+  .bk-dots { padding-left: 0; border-left: 0; }
+  .bk-dot { padding: 0 6px; height: 32px; }
+  .bk-dot span { letter-spacing: .06em; }
+  .bk-dot.on span { max-width: 140px; margin-left: 7px; }
+  .bk-side { width: 40px; height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bk .bk-panel { transition: none; }
+  .bk-mouse i { animation: none; }
+}
