@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360">
+  <defs>
+    <style>
+      .t { font-family: 'Inter Tight', 'Segoe UI', Helvetica, Arial, sans-serif; }
+      .drift1 { animation: d1 14s ease-in-out infinite alternate; }
+      .drift2 { animation: d2 18s ease-in-out infinite alternate; }
+      .tw { animation: tw 3.2s ease-in-out infinite; }
+      .in { opacity: 0; animation: in .9s ease-out forwards; }
+      @keyframes d1 { to { transform: translate(-90px, 30px); } }
+      @keyframes d2 { to { transform: translate(70px, -40px); } }
+      @keyframes tw { 0%, 100% { opacity: .15; } 50% { opacity: .9; } }
+      @keyframes in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+    </style>
+    <radialGradient id="g1"><stop offset="0" stop-color="#2f6bff" stop-opacity=".55"/><stop offset="1" stop-color="#2f6bff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="g2"><stop offset="0" stop-color="#965fff" stop-opacity=".45"/><stop offset="1" stop-color="#965fff" stop-opacity="0"/></radialGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#ffffff" stroke-opacity=".05"/></pattern>
+    <clipPath id="card"><rect width="1200" height="360" rx="28"/></clipPath>
+    <linearGradient id="a" x1="330" y1="780" x2="555" y2="440" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#e6ebfb"/><stop offset="1" stop-color="#fff"/></linearGradient>
+    <linearGradient id="leg" x1="555" y1="470" x2="760" y2="815" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#c9d3f4"/><stop offset=".45" stop-color="#5f86ee"/><stop offset="1" stop-color="#2f6bff"/></linearGradient>
+    <linearGradient id="b" x1="0" y1="440" x2="0" y2="815" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#6d87d6"/><stop offset=".5" stop-color="#3f73f0"/><stop offset="1" stop-color="#2f6bff"/></linearGradient>
+    <linearGradient id="name" x1="0" x2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#b9c9ff"/></linearGradient>
+  </defs>
+
+  <g clip-path="url(#card)">
+    <rect width="1200" height="360" fill="#0b0e17"/>
+    <rect width="1200" height="360" fill="url(#grid)"/>
+    <circle class="drift1" cx="980" cy="110" r="300" fill="url(#g1)"/>
+    <circle class="drift2" cx="760" cy="330" r="260" fill="url(#g2)"/>
+
+    <!-- twinkling pixels, a nod to the site's pixel butterflies -->
+    <g fill="#5f8cff">
+      <rect class="tw" x="1032" y="62" width="10" height="10"/>
+      <rect class="tw" x="1044" y="74" width="10" height="10" style="animation-delay:.4s"/>
+      <rect class="tw" x="1056" y="62" width="10" height="10" style="animation-delay:.8s"/>
+      <rect class="tw" x="1110" y="250" width="8" height="8" style="animation-delay:1.2s"/>
+      <rect class="tw" x="1120" y="240" width="8" height="8" style="animation-delay:1.6s"/>
+      <rect class="tw" x="930" y="280" width="8" height="8" style="animation-delay:2s"/>
+      <rect class="tw" x="660" y="54" width="6" height="6" style="animation-delay:.6s"/>
+    </g>
+
+    <!-- AB mark (same drawing as the favicon) -->
+    <g transform="translate(76 96)"><g class="in">
+      <rect width="168" height="168" rx="38" fill="#11141d" stroke="#ffffff" stroke-opacity=".08"/>
+      <g transform="scale(2.625) translate(-24.9 -25.4) scale(.0914)">
+        <path d="M590 440H660V506H634Z" fill="url(#b)"/>
+        <path d="M655 473H766A78.5 78.5 0 0 1 766 630H650M650 630H809A76 76 0 0 1 809 782H730" fill="none" stroke="url(#b)" stroke-width="66"/>
+        <path d="M554 440L327 780H392Q405 780 412 770L555 570Z" fill="url(#a)"/>
+        <path d="M554 440L796 805Q790 815 778 815H718L555 570Z" fill="url(#leg)"/>
+      </g>
+    </g></g>
+
+    <g class="t">
+      <text class="in" x="290" y="168" font-size="78" font-weight="800" letter-spacing="-2.5" fill="url(#name)" style="animation-delay:.15s">Aayush Badoni</text>
+      <text class="in" x="294" y="214" font-size="26" font-weight="500" fill="#9fb3e8" style="animation-delay:.3s">Portfolio website</text>
+      <text class="in" x="294" y="262" font-size="15" font-weight="600" letter-spacing="3" fill="#7d89a8" style="animation-delay:.45s">FULL STACK DEVELOPER  ·  COMPETITIVE PROGRAMMER  ·  ARTIST</text>
+    </g>
+  </g>
+</svg>

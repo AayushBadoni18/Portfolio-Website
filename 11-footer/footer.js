@@ -26,7 +26,7 @@ export const FOOT = {
 // pacing of the quote (ms): each word, the breath at a full stop or an ellipsis, and when it starts after the art begins
 const PACE = { word: 95, breath: 650, start: 700 };
 // the art's arrival (ms): blocks popping in, then each sharper step
-const PIX = { blocks: 14, popIn: 2400, steps: [24, 40, 72, 140], step: 800 };
+const PIX = { blocks: 14, popIn: 800, steps: [24, 40, 72, 140], step: 260 };   // ~2.1 s in all
 
 export function mountFooter(section) {
   section.classList.add('ft');
