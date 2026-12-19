@@ -5,6 +5,8 @@
      on     the element whose pointer moves drive it (default: host)
    Draws only while something is changing. Reduced motion: still dots.
    ═════════════════════════════════════════════════════════════ */
+import { schedule } from '../shared/frame.js';
+
 export function dotMatrix(host, { on = host, gap = 22, r = 1.1, R = 3.6, reach = 130, cls = '' } = {}) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const cv = document.createElement('canvas');
@@ -51,9 +53,10 @@ export function dotMatrix(host, { on = host, gap = 22, r = 1.1, R = 3.6, reach =
       ctx.beginPath(); ctx.arc(hot[n], hot[n + 1], r + (R - r) * c, 0, 6.2832);
       ctx.fillStyle = `rgba(${176 + 60 * c | 0}, ${188 + 50 * c | 0}, 255, ${(.26 + .5 * c).toFixed(3)})`; ctx.fill();
     }
-    raf = busy ? requestAnimationFrame(draw) : 0;
+    if (busy) schedule(job); else raf = 0;
   }
-  function kick() { if (!raf) { last = performance.now(); raf = requestAnimationFrame(draw); } }
+  const job = { write: draw };   // drawn in the shared frame's write pass
+  function kick() { if (!raf) { last = performance.now(); raf = 1; schedule(job); } }
 
   if (!reduced) {
     on.addEventListener('pointermove', e => { const b = cv.getBoundingClientRect(); mx = e.clientX - b.left; my = e.clientY - b.top; kick(); });

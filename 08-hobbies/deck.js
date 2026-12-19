@@ -16,6 +16,7 @@ import { ART } from './offclock.js';
 import { makeScene, pauseMedia, warmMedia, SW, GALLERY_T } from './scenes.js';
 import { makeLaptop } from '../09-resume/laptop.js';
 import { makeCodeScreen } from '../09-resume/screen.js';
+import { schedule, beat } from '../shared/frame.js';
 
 export const DECK = {
   tilt: 16,        // most the top card leans (deg)
@@ -120,11 +121,11 @@ export function mountDeck(section) {
   const track = section.querySelector('.dk-track'), N = cards.length;
   let stepPx = 1, goal = null, goalUntil = 0;
   const size = () => { stepPx = innerHeight * DECK.step; track.style.height = `${Math.round(innerHeight + (N - 1 + .6) * stepPx)}px`; };
-  const stateAt = () => Math.min(N - 1, Math.max(0, Math.floor(-track.getBoundingClientRect().top / stepPx + .6)));
+  const stateAt = (top = track.getBoundingClientRect().top) => Math.min(N - 1, Math.max(0, Math.floor(-top / stepPx + .6)));
   section.navY = () => track.getBoundingClientRect().top + scrollY;   // nav lands where the deck pins, first card up
-  function sync() {
+  function sync(top) {   // top: the track's, measured in the shared read pass (scrolling) or now (after a deal)
     if (busy || !dealt) return;
-    const want = stateAt();
+    const want = stateAt(top);
     if (goal !== null) { if (want !== goal && performance.now() < goalUntil) return; goal = null; }   // let a jump's smooth scroll land first
     const cur = order[0];
     if (want === cur) return;
@@ -138,7 +139,8 @@ export function mountDeck(section) {
     scrollTo({ top: k < N ? top + Math.max(0, k - .3) * stepPx : top + track.offsetHeight - innerHeight + 2, behavior: reduced ? 'auto' : 'smooth' });
   }
   size(); addEventListener('resize', size);
-  addEventListener('scroll', sync, { passive: true });
+  const syncJob = { read: () => track.getBoundingClientRect().top, write: (now, top) => sync(top) };
+  addEventListener('scroll', () => schedule(syncJob), { passive: true });
 
   section.querySelectorAll('[data-dir]').forEach(b => b.addEventListener('click', () => scrollToCard(Math.max(0, order[0] + +b.dataset.dir))));
   go.forEach(b => b.addEventListener('click', () => scrollToCard(+b.dataset.go)));
@@ -178,20 +180,26 @@ export function mountDeck(section) {
   deck.addEventListener('pointerleave', () => { aim = rest; wake(); });
 
   // one loop while the deck is on screen: the lean, and the top card's scene (plus the one going round)
-  let raf = 0, seen = false, dealt = false, clock = 0;
+  let raf = 0, seen = false, dealt = false, clock = 0, drawnAt = -1e9;
   const t0 = performance.now();
   function frame(now) {
     raf = 0; if (!seen) return;
     const t = clock = (now - t0) / 1000, k = reduced ? 1 : DECK.follow, top = cards[order[0]];
-    for (const key in st) st[key] += (aim[key] - st[key]) * k;
+    let lean = 0;
+    for (const key in st) { const d = (aim[key] - st[key]) * k; st[key] += d; lean += Math.abs(d); }
     const b = top.body.style;
     b.setProperty('--rx', `${st.rx.toFixed(2)}deg`); b.setProperty('--ry', `${st.ry.toFixed(2)}deg`);
     b.setProperty('--gx', `${(st.u * 100).toFixed(1)}%`); b.setProperty('--gy', `${(st.v * 100).toFixed(1)}%`);
     b.setProperty('--on', st.on.toFixed(3)); b.setProperty('--lift', (.3 + .7 * st.on).toFixed(3));
-    if (!reduced) { top.scene.draw(t, st); if (busy) cards[order.at(-1)].scene.draw(t); }
-    raf = requestAnimationFrame(frame);
+    // the scene: every frame while the card leans or one is going round; left alone, its slow life is drawn 30 times a
+    // second, like the carousel's cards (the fastest thing in it moves under a pixel a step)
+    if (!reduced && (busy || lean > 1e-4 || beat(now) !== beat(drawnAt))) {
+      drawnAt = now; top.scene.draw(t, st); if (busy) cards[order.at(-1)].scene.draw(t);
+    }
+    raf = 1; schedule(job);
   }
-  function wake() { if (seen && !raf) raf = requestAnimationFrame(frame); }
+  const job = { write: frame };   // in the shared frame's write pass, after every module has measured
+  function wake() { if (seen && !raf) { raf = 1; schedule(job); } }
 
   // arrival: dealt in from below, the bottom card first
   cards.forEach((c, i) => { c.el.style.transform = `translate3d(${(i - 2) * 50}px,560px,0) rotateZ(${(i - 2) * 11}deg)`; c.el.style.opacity = 0; });
@@ -201,7 +209,7 @@ export function mountDeck(section) {
       dealt = true; layout();
       order.forEach((id, k) => { const c = cards[id]; c.el.style.transform = `translate3d(${(id - 2) * 50}px,560px,0) rotateZ(${(id - 2) * 11}deg)`; setTimeout(() => { c.el.style.transform = pileT(k); c.el.style.opacity = ''; }, reduced ? 0 : (order.length - 1 - k) * 120); });
     }
-    if (seen) wake(); else { cancelAnimationFrame(raf); raf = 0; pauseMedia(); }
+    if (seen) wake(); else { raf = 0; pauseMedia(); }   // a queued frame sees !seen and stops
     lapRun();
   }, { threshold: .25 }).observe(deck);
   new IntersectionObserver(([en], io) => { if (en.isIntersecting) { warmMedia(); io.disconnect(); } }, { rootMargin: '300% 0px' }).observe(deck);
@@ -246,7 +254,7 @@ export function mountDeck(section) {
   return {
     liftY: () => track.getBoundingClientRect().top + scrollY + (N - 1.1) * stepPx,
     lap: {
-      canvas: lapCv, home: lapHome, get L() { return L && L.rect() ? L : null; },
+      canvas: lapCv, home: lapHome, get L() { return L && L.built ? L : null; },
       carry(on, cv = null, k = 0) { if (on !== carried) { carried = on; lapRun(); if (!on) requestAnimationFrame(lapFit); } over = cv; overK = k; },
     },
   };

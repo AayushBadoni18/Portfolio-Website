@@ -15,11 +15,16 @@
   background: radial-gradient(45% 45% at 50% 55%, color-mix(in srgb, var(--glow) 32%, transparent), transparent 70%); transition: background .8s; }
 
 .dk-card { position: absolute; inset: 0; transform-style: preserve-3d; cursor: grab;
-  transition: transform .75s cubic-bezier(.3, 1.15, .4, 1), filter .5s, opacity .45s; }
-.dk-card.held { transition: filter .5s; cursor: grabbing; }
-.dk-card:not(.top) { filter: brightness(calc(1 - var(--k, 0) * .11)) saturate(.85); cursor: default; }
+  transition: transform .75s cubic-bezier(.3, 1.15, .4, 1), opacity .45s; }
+.dk-card.held { transition: none; cursor: grabbing; }
+.dk-card:not(.top) { cursor: default; }
+/* the cards under the top one, dimmed. The filter sits on the body, flat, not on the 3D card: on the card it was a
+   separate GPU pass redrawn every frame; here it's painted into the card's pixels once. A back card has no lean
+   (deck.js clears it) and, flattened, its layers' depth never showed, so dropping their transforms changes no pixel */
+.dk-card:not(.top) .dk-body { filter: brightness(calc(1 - var(--k, 0) * .11)) saturate(.85); transform: none; transform-style: flat; }
+.dk-card:not(.top) .dk-body > * { transform: none; }
 
-.dk-body { position: absolute; inset: 0; border-radius: calc(var(--s, 1) * 28px); transform-style: preserve-3d; background: #0b0d14;
+.dk-body { position: absolute; inset: 0; border-radius: calc(var(--s, 1) * 28px); transform-style: preserve-3d; background: #0b0d14; transition: filter .5s;
   transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
   box-shadow: 0 0 0 1px rgba(255, 255, 255, .08), 0 34px 60px -30px color-mix(in srgb, var(--a) 75%, rgba(10, 14, 40, .6)), 0 12px 24px -14px rgba(10, 14, 40, .5); }
 .dk-body > * { position: absolute; transform: translateZ(calc(var(--z, 0) * var(--lift, .3) * var(--s) * 1px)); }
@@ -76,7 +81,7 @@
 .dk-ctrl { display: flex; align-items: center; gap: 12px; padding-left: 26px; }
 .dk-btn { width: 54px; height: 54px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: #10131d; }
 .dk-btn svg { position: relative; z-index: 1; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-.dk-hint { margin: 0 0 0 8px; font: 600 12px/1.3 "Inter Tight", system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: #6d7488; }
+.dk-hint { margin: 0 0 0 8px; font: 600 12px/1.3 "Inter Tight", system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: #7f879b; }
 
 /* narrow screens: the deck, then the names as a row of chips under it */
 @media (max-width: 900px) {

@@ -14,6 +14,7 @@ import { makeLaptop } from './laptop.js';
 import { makeScreen } from './screen.js';
 import { carryLaptop } from './carry.js';
 import { ZONES } from '../01-background/zones.js';
+import { schedule } from '../shared/frame.js';
 
 // fill these in: the PDF goes in public/resume/, the key comes free from web3forms.com (made with the Gmail it should send to)
 export const CONTACT = {
@@ -135,18 +136,19 @@ export function mountResume(section, { deck } = {}) {
     update();
   };
   const zoomAt = () => wide ? RS.beat1.zoom + (RS.beat2.zoom - RS.beat1.zoom) * b : 1.9;
-  const progress = () => { const r = track.getBoundingClientRect(), span = r.height - innerHeight; return span > 0 ? Math.min(1, Math.max(0, -r.top / span)) : 0; };
-  const stageX = at => {   // a share of the stage's width → the laptop's x, at the depth it floats
-    const r = gl.getBoundingClientRect(), half = Math.tan(17.5 * Math.PI / 180) * 30 * (r.width / Math.max(1, r.height)) / zoomAt();
+  const measure = () => ({ tr: track.getBoundingClientRect(), gr: gl.getBoundingClientRect() });
+  const progress = (r = track.getBoundingClientRect()) => { const span = r.height - innerHeight; return span > 0 ? Math.min(1, Math.max(0, -r.top / span)) : 0; };
+  const stageX = (at, r) => {   // a share of the stage's width → the laptop's x, at the depth it floats (r: gl's rect)
+    const half = Math.tan(17.5 * Math.PI / 180) * 30 * (r.width / Math.max(1, r.height)) / zoomAt();
     return (at - .5) * 2 * half;
   };
   let ctSeen = false;
-  function update() {
+  function update(m = measure()) {   // m: the rects, measured before anything wrote this frame
     if (wide) {
-      b = reduced ? (progress() > (RS.swap[0] + RS.swap[1]) / 2 ? 1 : 0) : smooth(RS.swap[0], RS.swap[1], progress());
+      b = reduced ? (progress(m.tr) > (RS.swap[0] + RS.swap[1]) / 2 ? 1 : 0) : smooth(RS.swap[0], RS.swap[1], progress(m.tr));
       stage.style.setProperty('--b', b.toFixed(3));
       cv.inert = b > .5; ct.inert = b < .5;
-      if (L) { L.zoom(zoomAt()); L.pose({ x: stageX(RS.beat1.at + (RS.beat2.at - RS.beat1.at) * b), ry: RS.beat1.ry + (RS.beat2.ry - RS.beat1.ry) * b }); }
+      if (L) { L.zoom(zoomAt()); L.pose({ x: stageX(RS.beat1.at + (RS.beat2.at - RS.beat1.at) * b, m.gr), ry: RS.beat1.ry + (RS.beat2.ry - RS.beat1.ry) * b }); }
       screen.set({ mode: b > .5 ? 1 : 0 });
     } else {
       cv.inert = ct.inert = false; stage.style.removeProperty('--b');
@@ -154,10 +156,11 @@ export function mountResume(section, { deck } = {}) {
       screen.set({ mode: ctSeen ? 1 : 0 });
     }
     // the lid: open while the stage is on screen, shut once you've left it (either way)
-    const r = (wide ? track : gl).getBoundingClientRect();
-    if (L) L.setOpen(r.top < innerHeight * .6 && r.bottom > innerHeight * .4);
+    const r = wide ? m.tr : m.gr;
+    if (L) L.setOpen(r.top < innerHeight * .6 && r.bottom > innerHeight * .4, m.gr);
   }
-  addEventListener('scroll', update, { passive: true }); addEventListener('resize', size);
+  const job = { read: measure, write: (now, m) => update(m) };
+  addEventListener('scroll', () => schedule(job), { passive: true }); addEventListener('resize', size);
   // on a narrow screen the screen turns into the mail window once the form is in view
   new IntersectionObserver(([en]) => { ctSeen = en.isIntersecting; update(); }, { threshold: .25 }).observe(ct);
 

@@ -18,8 +18,16 @@ import { sectionHeading, playHeading } from '../02-navigation/heading.js';
 import { PF, H, LINK, HR, cfRank, ccStars, CC_COLORS, LC_COLORS, LANG_COLORS, SRC } from './profiles.js';
 import { loadStats, badgeSrc } from './data.js';
 import { cfGraph, spark, shareBar, yearDays, dayStats, dayLabel, MON } from './viz.js';
-import { hrCoin, coin, syncSpins } from './badges.js';
+import { hrCoin, coin, syncSpins, bakeRims } from './badges.js';
 import { cameraFlight } from './flight.js';
+import { steppedKeyframes, EASE, onGrid } from '../shared/stepped.js';
+
+// the section's loops, stepped (see shared/stepped.js): they all sit on the glass panel
+steppedKeyframes('pf-pulse', 1.8, [[0, [0, .6]], [.7, [1, 0], EASE.easeOut], [1, [1, 0]]], ([s, o]) => `transform:scale(calc(1 + (var(--to) - 1) * ${s}));opacity:${o}`);
+steppedKeyframes('pf-sheen', 5, [[0, 100], [.55, 100], [.85, 0, EASE.easeInOut], [1, 0]], v => `background-position:${v}% 0`);
+steppedKeyframes('pf-head', 2, [[0, 0], [.5, 1, EASE.easeInOut], [1, 0, EASE.easeInOut]], e => `transform:scale(${1 + .7 * e});opacity:calc(clamp(0, (var(--draw) - .96) * 25, 1) * ${1 - e} + ${.4 * e})`);
+steppedKeyframes('pf-coin', 7, [[0, 0], [1, 360, EASE.linear]], v => `transform:rotateY(${v}deg)`);
+steppedKeyframes('pf-gloss', 9, [[0, 140], [.72, 140], [1, -40, EASE.easeInOut]], v => `background-position:${v}% 0, 0 0`);
 import SAVED from './fallback.json';
 import cfLogo from '../06-carousel/logos/_src/codeforces-icon-180.png';
 import ccLogo from '../06-carousel/logos/_src/codechef-cc-logo-mobile-1.svg';
@@ -43,6 +51,7 @@ function odometer(el, plain = false) {   // plain: no thousands comma (ratings)
   let val = 0, on = false, strips = [];
   const show = plain ? n => String(Math.round(n)) : fmt;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.setAttribute('role', 'img');   // read as its label (the number), not as the spinning digit strips; aria-label needs a role
   function build(s) {
     el.innerHTML = [...s].map(ch => /\d/.test(ch)
       ? `<span class="od" aria-hidden="true"><span class="os">${[...'01234567890123456789'].map(d => `<i>${d}</i>`).join('')}</span></span>`
@@ -333,7 +342,7 @@ export function mountProfiles(section) {
     if ($('[data-t="lc-coins"]').dataset.k !== bkey) {
       setT('lc-coins', (lc.badges || []).slice(0, 4).map((b, i) => coin(badgeSrc(b.icon), b.name, i)).join(''));
       T('lc-coins').forEach(e => { e.dataset.k = bkey; });
-      syncSpins(section);
+      syncSpins(section); bakeRims(section);
     }
     setT('lc-blist', (lc.badges || []).map(b => `<li><img src="${esc(badgeSrc(b.icon))}" alt="" width="28" height="28" loading="lazy">${esc(b.name)}</li>`).join(''));
     const yoy = YEARS.map(y => { const ds = Object.entries(lc.days || {}).filter(([k]) => k.startsWith(String(y))); return { y, subs: ds.reduce((s, x) => s + x[1], 0), days: ds.filter(x => x[1] > 0).length }; });
@@ -417,7 +426,7 @@ export function mountProfiles(section) {
 
   /* ── flip: click a tile (not its links or controls), or its ⟲ button; Esc turns it back ── */
   function flip(el, on = !el.classList.contains('flipped')) {
-    el.classList.toggle('flipped', on);
+    el.classList.toggle('flipped', on); onGrid(el);   // the face turning toward you resumes its sweep on the grid
     const [f, b] = el.querySelectorAll('.pf-front, .pf-back');
     f.toggleAttribute('inert', on); f.setAttribute('aria-hidden', on); b.toggleAttribute('inert', !on); b.setAttribute('aria-hidden', !on);
     el.querySelectorAll('.pf-flip').forEach(x => x.setAttribute('aria-pressed', on));

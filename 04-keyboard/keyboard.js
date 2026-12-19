@@ -18,6 +18,8 @@ import './keyboard.css';
 import { glassPanel } from '../02-navigation/panel.js';
 import { sectionHeading, playHeading } from '../02-navigation/heading.js';
 import { ROWS, CATEGORIES } from './skills.js';
+import { schedule, beat } from '../shared/frame.js';
+import { pixelRatio, onQuality } from '../shared/quality.js';
 
 export const KEYBOARD = {
   eyebrow: 'Tech stack // 01',
@@ -66,6 +68,11 @@ const SPEED = KEYBOARD.rgbSpeed.toFixed(3);
 /* light that adds onto whatever is behind it, without making the transparent canvas opaque */
 const addLight = m => Object.assign(m, { transparent: true, depthWrite: false, blending: THREE.CustomBlending,
   blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+/* a cap material whose glow comes per instance (attribute iEm), so all caps of one shape and colour are a single draw */
+const instEmissive = m => Object.assign(m, { onBeforeCompile: s => {
+  s.vertexShader = 'attribute vec3 iEm;\nvarying vec3 vEm;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvEm = iEm;');
+  s.fragmentShader = 'varying vec3 vEm;\n' + s.fragmentShader.replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = emissive + vEm;');
+} });
 
 /* a keycap: rounded box whose top narrows a little, like a real cap */
 const capCache = new Map();
@@ -94,10 +101,11 @@ const onBlack = hex => {
 };
 
 /* the printing on a keycap, drawn once into a canvas texture */
-function capTexture(key, pw, ph, renderer) {
-  const S = 320, W = Math.round(pw * S), H = Math.round(ph * S);
+const LEGEND_PX = 320;   // legend texture pixels per key unit
+function capLegend(key, pw, ph) {   // → the legend's RGBA pixels (top row first)
+  const W = Math.round(pw * LEGEND_PX), H = Math.round(ph * LEGEND_PX);
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-  const c = cv.getContext('2d');
+  const c = cv.getContext('2d', { willReadFrequently: true });   // read back once: a CPU canvas hands its pixels over without a GPU stall
   const fit = (text, weight, size, maxW, family = '"Inter Tight", system-ui, sans-serif') => {
     let s = size; c.font = `${weight} ${s}px ${family}`;
     while (c.measureText(text).width > maxW && s > 8) { s -= 1; c.font = `${weight} ${s}px ${family}`; }
@@ -125,9 +133,7 @@ function capTexture(key, pw, ph, renderer) {
       c.fillStyle = INK; fit(label, 650, H * 0.175, W * 0.92); c.fillText(label, W / 2, H * 0.8);
     }
   }
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  return tex;
+  return c.getImageData(0, 0, W, H).data;
 }
 
 function radialTexture(stops, size = 256) {
@@ -207,7 +213,6 @@ export function mountKeyboard(section) {
   const root = document.documentElement;
   const skills = ROWS.flat().filter(k => !k.mod);
   const firstKey = skills.find(k => k.name === KEYBOARD.first) || skills[0];
-  const maskId = `kb-m-${Math.random().toString(36).slice(2, 8)}`;
   section.classList.add('kb');
   section.innerHTML = `
     ${sectionHeading(KEYBOARD, 'kb-head')}
@@ -235,13 +240,7 @@ export function mountKeyboard(section) {
           </ul>
         </div>
       </div>
-      <svg class="kb-leader" aria-hidden="true">
-        <defs><mask id="${maskId}" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%">
-          <path class="kb-leader-mask" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/></mask></defs>
-        <path class="kb-leader-path" mask="url(#${maskId})" fill="none"/>
-        <g class="kb-cross"><circle r="1"/><path d=""/><circle class="dot" r="2.2"/></g>
-        <circle class="kb-leader-end" r="4"/>
-      </svg>
+      <canvas class="kb-leader" aria-hidden="true"></canvas>
     </div>
     <ul class="kb-list">${skills.map(k => `<li><b>${k.name}</b> (${CATEGORIES[k.cat].label}, ${k.role}): ${k.desc} Used in: ${k.used}.</li>`).join('')}</ul>`;
   const $ = s => section.querySelector(s);
@@ -251,21 +250,22 @@ export function mountKeyboard(section) {
   const rCat = $('.kb-meta-cat span'), rUsed = $('.kb-meta-used span'), rgbBtn = $('.kb-rgb');
   let rgbOn = true;
   rgbBtn.addEventListener('click', () => { rgbOn = !rgbOn; rgbBtn.setAttribute('aria-checked', rgbOn); wake(); });
-  const leader = $('.kb-leader'), lPath = $('.kb-leader-path'), lMask = $('.kb-leader-mask'), lEnd = $('.kb-leader-end');
-  const cross = $('.kb-cross'), crossRing = cross.querySelector('circle'), crossTicks = cross.querySelector('path');
+  const leader = $('.kb-leader');
 
   /* ── heading, played by the scroll (02-navigation/heading.js) ── */
   playHeading(head, { eyebrow: KEYBOARD.eyebrow, from: 0.8, to: 0.3 });
 
   /* ── three ── */
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;   // production: no blocking compile-log query on a shader's first use
   renderer.setClearColor(0x000000, 0);
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;   // keys shade each other and the case
   const scene = new THREE.Scene();
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; pmrem.dispose();
+  // its own task: the room's light map is the heaviest step of the build (renders a cube and blurs it), no need to hold the mount up
+  setTimeout(() => { scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; pmrem.dispose(); wake(); });
   scene.environmentIntensity = 0.32;   // low: soft, matte surfaces rather than mirror-like reflections
   const sun = new THREE.DirectionalLight(0xffffff, 2.1); sun.position.set(-5, 8, 6.5); scene.add(sun);
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 3;
@@ -335,10 +335,14 @@ export function mountKeyboard(section) {
   const trayRimGeo = new THREE.ExtrudeGeometry(trayRimShape, { depth: TRAY_RIM - 0.16, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 5, curveSegments: 14 });
   trayRimGeo.rotateX(-Math.PI / 2);
   const trayEdge = glassEdges(0.45, 0.42, 0.45, 2.2);
-  for (const [geo, y] of [[trayFloorGeo, TRAY_Y - TRAY_FLOOR / 2], [trayRimGeo, TRAY_Y + 0.08]]) {
-    const body = new THREE.Mesh(geo, trayMat); body.position.y = y; body.renderOrder = 2; board.add(body);
+  // see-through and two-sided: inside faces first, then outside, each body in turn (floor below, so it's always the farther).
+  // That's the order three.js draws one double-sided transparent mesh in, but as two materials it doesn't have to flip the
+  // material's side and rebuild its shader setup four times a frame
+  const traySide = [THREE.BackSide, THREE.FrontSide].map(side => Object.assign(trayMat.clone(), { side }));
+  [[trayFloorGeo, TRAY_Y - TRAY_FLOOR / 2], [trayRimGeo, TRAY_Y + 0.08]].forEach(([geo, y], i) => {
+    traySide.forEach((mat, j) => { const body = new THREE.Mesh(geo, mat); body.position.y = y; body.renderOrder = 2 + (i * 2 + j) * .01; board.add(body); });
     const edge = new THREE.Mesh(geo, trayEdge); edge.position.y = y; edge.renderOrder = 3; board.add(edge);
-  }
+  });
   const acrSize = new THREE.Vector2(OUT_W + ACR * 2, OUT_D + ACR * 2);
   const acrGlow = new THREE.Mesh(new THREE.PlaneGeometry(acrSize.x, acrSize.y), addLight(new THREE.ShaderMaterial({
     uniforms: { ...uRGB, uSize: { value: acrSize } },
@@ -393,36 +397,76 @@ export function mountKeyboard(section) {
   })));
   spill.rotation.x = -Math.PI / 2; spill.position.y = PLATE_TOP + 0.008; spill.visible = false; board.add(spill);
   const keyLamp = new THREE.PointLight(0xffffff, 0, 3.4, 2); board.add(keyLamp);
+  // instanced: one draw per cap shape and colour, and one for every underglow, instead of one (plus a shadow pass) per key;
+  // phones run out of CPU on three.js draw calls long before the GPU is busy
+  const kindOf = key => key.mod ? (key.accent ? 'a' : 'm') : 'n';
+  const capMats = {   // matte PBT-like caps: rough, no clearcoat, so they don't mirror the room
+    n: instEmissive(new THREE.MeshStandardMaterial({ color: '#17191f', roughness: 0.7 })),
+    m: instEmissive(new THREE.MeshStandardMaterial({ color: '#e6e8ee', roughness: 0.72 })),
+    a: instEmissive(new THREE.MeshStandardMaterial({ color: '#7c5cff', roughness: 0.72 })) };
+  const capSets = new Map();
+  for (const key of ROWS.flat()) { const id = kindOf(key) + key.w; capSets.set(id, (capSets.get(id) || 0) + 1); }
+  // the caps' own shadow material: three.js gives every caster one shared depth material, which here would switch between
+  // instanced (the caps) and plain meshes (the rim, the cord) and rebuild its shader setup twice a frame; this is the same one
+  const capDepth = new THREE.MeshDepthMaterial();
+  for (const [id, n] of capSets) {
+    const g = capGeometry(Number(id.slice(1))).clone();
+    g.setAttribute('iEm', new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3));
+    const m = new THREE.InstancedMesh(g, capMats[id[0]], n);
+    m.count = 0; m.castShadow = m.receiveShadow = true; m.customDepthMaterial = capDepth; m.frustumCulled = false; m.userData.ks = [];
+    board.add(m); pickables.push(m); capSets.set(id, m);
+  }
+  // underglow: the RGB light leaking out from under each cap; the selected key's turns its category colour.
+  // exactly the key's footprint, so it lights the gaps but never spills past the case. Off = a zero matrix (nothing drawn)
+  const nKeys = ROWS.flat().length, lights = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1),
+    addLight(new THREE.MeshBasicMaterial({ map: glowTex, toneMapped: false })), nKeys);
+  lights.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(nKeys * 3), 3);
+  lights.count = 0; lights.frustumCulled = false; board.add(lights);
+  const OFF = new THREE.Matrix4().makeScale(0, 0, 0), flat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
+  // unlit legends: the logos keep their full colour, like shine-through printing. One draw per key width: the legends of
+  // that width are the layers of one texture array, instance n showing layer n
+  const PH = 1 - GAP - 2 * TAPER - 0.06, ONE = new THREE.Vector3(1, 1, 1), lv = new THREE.Vector3();
+  const legendAt = (k, y) => m4.compose(lv.set(k.cx, y + CAP_H / 2 + 0.003, k.cz), flat, ONE);
+  const legendSets = new Map();
+  for (const key of ROWS.flat()) legendSets.set(key.w, (legendSets.get(key.w) || 0) + 1);
+  for (const [w, n] of legendSets) {
+    const pw = w - GAP - 2 * TAPER - 0.06, TW = Math.round(pw * LEGEND_PX), TH = Math.round(PH * LEGEND_PX);
+    const tex = Object.assign(new THREE.DataArrayTexture(new Uint8Array(TW * TH * 4 * n), TW, TH, n), {
+      colorSpace: THREE.SRGBColorSpace, anisotropy: renderer.capabilities.getMaxAnisotropy(),
+      magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true });
+    const mat = new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false });
+    mat.onBeforeCompile = sh => {
+      sh.uniforms.uLegends = { value: tex };
+      sh.vertexShader = 'varying vec3 vLeg;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvLeg = vec3(uv.x, 1.0 - uv.y, float(gl_InstanceID));');
+      sh.fragmentShader = 'uniform highp sampler2DArray uLegends;\nvarying vec3 vLeg;\n' + sh.fragmentShader.replace('#include <map_fragment>', 'diffuseColor *= texture(uLegends, vLeg);');
+    };
+    const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(pw, PH), mat, n);
+    m.count = 0; m.frustumCulled = false; m.userData = { ks: [], tex, size: TW * TH * 4 };
+    board.add(m); pickables.push(m); legendSets.set(w, m);
+  }
   async function buildKeys() {
     try { await Promise.all([document.fonts.load('650 40px "Inter Tight"'), document.fonts.load('800 40px "Inter Tight"'), document.fonts.load('600 40px "Inter Tight"')]); } catch (e) {}
-    ROWS.forEach((row, r) => {
+    for (const [r, row] of ROWS.entries()) {
+      if (r) await new Promise(res => setTimeout(res));   // a row per task: each cap paints its own legend texture
       let x = -BOARD_W / 2;
       row.forEach((key, i) => {
         const cx = x + key.w / 2, cz = r - (BOARD_D - 1) / 2; x += key.w;
-        // matte PBT-like caps: rough, no clearcoat, so they don't mirror the room
-        const mat = new THREE.MeshStandardMaterial(key.mod
-          ? { color: key.accent ? '#7c5cff' : '#e6e8ee', roughness: 0.72 }
-          : { color: '#17191f', roughness: 0.7 });
-        const cap = new THREE.Mesh(capGeometry(key.w), mat);
-        cap.castShadow = cap.receiveShadow = true;
-        const pw = key.w - GAP - 2 * TAPER - 0.06, ph = 1 - GAP - 2 * TAPER - 0.06;
-        // unlit legends: the logos keep their full colour, like shine-through printing
-        const label = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph),
-          new THREE.MeshBasicMaterial({ map: capTexture(key, pw, ph, renderer), transparent: true, toneMapped: false }));
-        label.rotation.x = -Math.PI / 2; label.position.y = CAP_H / 2 + 0.003;
-        const node = new THREE.Group(); node.add(cap, label); node.position.set(cx, CAP_Y, cz); board.add(node);
+        const cm = capSets.get(kindOf(key) + key.w), ci = cm.count++;
+        cm.setMatrixAt(ci, m4.makeTranslation(cx, CAP_Y, cz)); cm.boundingBox = cm.boundingSphere = null;
+        const lm = legendSets.get(key.w), lj = lm.count++, L = lm.userData;
+        L.tex.image.data.set(capLegend(key, key.w - GAP - 2 * TAPER - 0.06, PH), lj * L.size); L.tex.needsUpdate = true;
+        const node = new THREE.Group(); node.position.set(cx, CAP_Y, cz); board.add(node);   // where the leader line starts
         const cat = new THREE.Color(key.mod ? '#7c5cff' : CATEGORIES[key.cat].color);
-        // underglow: the RGB light leaking out from under this cap; the selected key's turns its category colour.
-        // exactly the key's footprint, so it lights the gaps but never spills past the case
-        const light = new THREE.Mesh(new THREE.PlaneGeometry(key.w, 1), addLight(new THREE.MeshBasicMaterial({ map: glowTex, toneMapped: false })));
-        light.rotation.x = -Math.PI / 2; light.position.set(cx, PLATE_TOP + 0.004, cz); board.add(light);
-        const k = { key, node, mat, light, cx, cz, cat, press: 0, target: 0, sel: 0, landed: true, tap: 0, hold: 0, lit: 0 };
-        cap.userData.k = label.userData.k = k;
+        const li = lights.count++, lightM = new THREE.Matrix4().compose(new THREE.Vector3(cx, PLATE_TOP + 0.004, cz), flat, new THREE.Vector3(key.w, 1, 1));
+        lights.setMatrixAt(li, lightM); lights.boundingBox = lights.boundingSphere = null;
+        const k = { key, node, cm, ci, lm, lj, li, lightM, lightOn: true, y: CAP_Y, e: 0, cx, cz, cat, press: 0, target: 0, sel: 0, landed: true, tap: 0, hold: 0, lit: 0 };
+        cm.userData.ks[ci] = L.ks[lj] = k;
+        lm.setMatrixAt(lj, legendAt(k, CAP_Y)); lm.boundingBox = lm.boundingSphere = null;
         if (!key.mod) byName.set(key.name, k);
-        keys.push(k); pickables.push(cap, label);
+        keys.push(k);
         if (key === firstKey) current = k;
       });
-    });
+    }
     wake();
   }
 
@@ -461,14 +505,20 @@ export function mountKeyboard(section) {
   const v = new THREE.Vector3(), v2 = new THREE.Vector3();
   let narrow = false, fill = { w: 0.69, h: 0.8, tx: 0.3, ty: -0.05 }, dist = 20;
   const narrowQ = matchMedia('(max-width: 767px), (orientation: portrait) and (max-width: 1100px)');
+  let sized = '';
   function sizeRenderer() {
-    const w = canvas.clientWidth, h = canvas.clientHeight;
-    if (!w || !h) return;
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.setSize(w, h, false);
+    if (fly) { crop.bw = 0; return; }   // the flying canvas: cropTo() remakes it on the next frame
+    const w = canvas.clientWidth, h = canvas.clientHeight, dpr = pixelRatio(), key = `${w}x${h}@${dpr}`;
+    if (!w || !h || key === sized) return;   // setSize reallocates the drawing buffer even when nothing changed
+    sized = key;
+    renderer.setPixelRatio(dpr); renderer.setSize(w, h, false);
   }
+  // a new resolution off screen waits until it's back (sizeRenderer() is a no-op when nothing changed): re-allocating
+  // every 3D canvas at once, seen or not, was a 100 ms+ hitch
+  onQuality(() => { if (visible) { sizeRenderer(); wake(); } });
   function resize() {
     if (!stage.clientWidth || !stage.clientHeight) return;
-    sizeRenderer(); sizeDots();
+    sizeRenderer(); sizeDots(); sizeLeader();
     // phones / portrait: the canvas sits below the readout and the board faces straight on.
     // desktop: readout on the left, the board on the right (centre at tx), as wide as fill.w of the panel
     narrow = narrowQ.matches;
@@ -497,12 +547,74 @@ export function mountKeyboard(section) {
   /* ── the dock: the book supplies dockFn() → { travel, drop, hang, dock } (rects as { x, y, w } in screen px) ── */
   let dockFn = null, fly = false, travel = 0, spr = null;   // spr: the spring it follows the dock on
   function setFly(on) {
-    if (on === fly) return;
+    if (on === fly) return false;
     fly = on;
     if (on) section.appendChild(canvas); else stage.appendChild(canvas);
     canvas.classList.toggle('fly', on);
     if (on) { drag = null; canvas.classList.remove('dragging'); }
-    sizeRenderer();
+    else { canvas.style.removeProperty('width'); canvas.style.removeProperty('height'); canvas.style.removeProperty('transform'); }
+    crop.bw = 0; sized = '';   // the flying canvas is sized by cropTo(); back in the panel, sizeRenderer() again
+    if (!on) sizeRenderer();
+    return true;
+  }
+  // the screen, as the full-screen layer covers it (its rect, without the canvas: that one is cut down, below)
+  const screenRect = () => { const w = document.documentElement.clientWidth, h = document.documentElement.clientHeight; return { left: 0, top: 0, right: w, bottom: h, width: w, height: h }; };
+
+  /* ── on the full-screen layer the canvas is cut down to the box the board and its cord cover on screen: the clear,
+        the MSAA resolve and the compositing run over that box instead of the whole screen (docked by the book the
+        board is a small thing on a big layer). Same pixels: the camera renders that window of the full view
+        (setViewOffset) on the same pixel grid, and everything outside it was empty. The buffer is kept a little
+        bigger than the box and only remade when the box outgrows it or shrinks well inside it. ── */
+  const crop = { bw: 0, bh: 0, r: 0 };   // buffer size (device px) and the pixel ratio it was made at
+  const boardBox = new THREE.Box3(), part = new THREE.Box3(), toLocal = new THREE.Matrix4(), I4 = new THREE.Matrix4(), cv3 = new THREE.Vector3();
+  let boxedKeys = -1;
+  function contentBox(cr) {   // → [x0, y0, x1, y1] in screen px, under the full view fitTo() left the camera in
+    if (boxedKeys !== keys.length) {   // the board without its cord, in its own space (once the keys are built)
+      boxedKeys = keys.length; boardBox.makeEmpty();
+      board.updateWorldMatrix(true, true); toLocal.copy(board.matrixWorld).invert();
+      for (const c of board.children) if (c !== cableRig) boardBox.union(part.setFromObject(c).applyMatrix4(toLocal));
+    }
+    const b = [1e9, 1e9, -1e9, -1e9];
+    const add = (x, y, z, M) => {
+      cv3.set(x, y, z).applyMatrix4(M).project(camera);
+      const sx = cr.left + (cv3.x + 1) / 2 * cr.width, sy = cr.top + (1 - cv3.y) / 2 * cr.height;
+      b[0] = Math.min(b[0], sx); b[1] = Math.min(b[1], sy); b[2] = Math.max(b[2], sx); b[3] = Math.max(b[3], sy);
+    };
+    const corners = (bx, M) => { for (const x of [bx.min.x, bx.max.x]) for (const y of [bx.min.y, bx.max.y]) for (const z of [bx.min.z, bx.max.z]) add(x, y, z, M); };
+    corners(boardBox, board.matrixWorld);
+    if (cableRig.visible) {
+      const M = cable.matrixWorld, g = cable.geometry;
+      if (!g.boundingBox) g.computeBoundingBox();
+      const u = stretchU;
+      if (u.uStretch.value < 1) corners(g.boundingBox, M);   // coiled (stretching blends from this shape to the path)
+      corners(part.setFromObject(plug), I4);
+      if (u.uStretch.value > 0) {   // stretched: along the path the shader bends it to (sPath), finely enough that PAD covers the rest
+        const A = u.uA.value, B = u.uB.value, N = u.uN.value, len = A.distanceTo(B), amp = u.uAmp.value, sag = u.uSag.value, ph = u.uPh.value;
+        for (let i = 0; i <= 40; i++) {
+          const t = i / 40, e = Math.min(1, t / 0.22), off = len * (amp * Math.sin(TAU * t + ph * t) * e * e * (3 - 2 * e) + sag * Math.sin(Math.PI * t));
+          add(A.x + (B.x - A.x) * t + N.x * off, A.y + (B.y - A.y) * t + N.y * off, A.z + (B.z - A.z) * t + N.z * off, M);
+        }
+      }
+    }
+    return b;
+  }
+  // size and place the flying canvas for content box b within scissor s (both [x0, y0, x1, y1], screen px);
+  // → its origin on screen, in device px
+  function cropTo(b, s, cr) {
+    const r = pixelRatio(), PAD = 16;   // PAD: the cord's thickness, and slack for its curve
+    const x0 = Math.max(s[0], b[0] - PAD), y0 = Math.max(s[1], b[1] - PAD), x1 = Math.min(s[2], b[2] + PAD), y1 = Math.min(s[3], b[3] + PAD);
+    const vw = Math.ceil(cr.width * r), vh = Math.ceil(cr.height * r);
+    const nw = Math.min(vw, Math.max(1, Math.ceil((x1 - x0) * r) + 2)), nh = Math.min(vh, Math.max(1, Math.ceil((y1 - y0) * r) + 2));
+    if (crop.r !== r || nw > crop.bw || nh > crop.bh || crop.bw * crop.bh > 1.8 * nw * nh) {
+      crop.r = r;
+      crop.bw = Math.min(vw, Math.ceil(nw * 1.2 / 16) * 16); crop.bh = Math.min(vh, Math.ceil(nh * 1.2 / 16) * 16);
+      renderer.setPixelRatio(1); renderer.setSize(crop.bw, crop.bh, false);   // device px throughout (scissor too)
+      canvas.style.width = `${crop.bw / r}px`; canvas.style.height = `${crop.bh / r}px`;
+    }
+    const ox = Math.max(0, Math.min(Math.floor(x0 * r), vw - crop.bw)), oy = Math.max(0, Math.min(Math.floor(y0 * r), vh - crop.bh));
+    const tf = `translate(${ox / r}px, ${oy / r}px)`;
+    if (canvas.style.transform !== tf) canvas.style.transform = tf;
+    return [ox, oy];
   }
   // pressing a project's keys: one after another, then they stay half down and lit in their colour
   const byName = new Map();
@@ -582,13 +694,13 @@ export function mountKeyboard(section) {
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
   let hovered = null, lastInput = -1e9, tiltX = 0, tiltY = 0, tx = 0, ty = 0;
   let drag = null, spin = 0, spinV = 0, pitch = 0, pitchV = 0, releasedAt = -1e9;
-  const pick = e => {
-    const r = canvas.getBoundingClientRect();
+  const pick = (e, r = canvas.getBoundingClientRect()) => {
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return null;
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    const hit = ray.intersectObjects(pickables, false).find(h => h.object.userData.k.landed);
-    return hit ? hit.object.userData.k : null;
+    const kOf = h => h.object.isInstancedMesh ? h.object.userData.ks[h.instanceId] : h.object.userData.k;
+    const hit = ray.intersectObjects(pickables, false).find(h => kOf(h).landed);
+    return hit ? kOf(hit) : null;
   };
   const setHover = k => {
     if (k === hovered) return;
@@ -653,48 +765,101 @@ export function mountKeyboard(section) {
   }
 
   /* ── leader: an orange dotted line that curls once round the key, then arcs over to its name ── */
-  let leaderP = 0, leaderVis = 0;
+  let leaderP = 0, leaderVis = 0, leaderOp = '';
   const P = new THREE.Vector2(), Tg = new THREE.Vector2();
+  const LB = [0, 0, 0, 0];   // the hull of leaderPath()'s last points (a curve stays inside its control points)
+  const hull = (x, y) => { LB[0] = Math.min(LB[0], x); LB[1] = Math.min(LB[1], y); LB[2] = Math.max(LB[2], x); LB[3] = Math.max(LB[3], y); };
   function leaderPath(px, py, tx2, ty2, r0, r1) {
     const toT = Math.atan2(ty2 - py, tx2 - px), phi = toT + 0.65, te = phi - Math.PI / 2, n = 30;
     let d = '';
+    LB[0] = LB[2] = tx2; LB[1] = LB[3] = ty2;
     for (let i = 0; i <= n; i++) {
-      const u = i / n, th = te - TAU * (1 - u), r = r0 + (r1 - r0) * u;
-      d += `${i ? 'L' : 'M'}${(px + Math.cos(th) * r).toFixed(1)} ${(py + Math.sin(th) * r).toFixed(1)}`;
+      const u = i / n, th = te - TAU * (1 - u), r = r0 + (r1 - r0) * u, x = px + Math.cos(th) * r, y = py + Math.sin(th) * r;
+      d += `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`; hull(x, y);
     }
     const sx = px + Math.cos(te) * r1, sy = py + Math.sin(te) * r1, dist = Math.hypot(tx2 - sx, ty2 - sy);
     const c1x = sx + Math.cos(phi) * dist * 0.45, c1y = sy + Math.sin(phi) * dist * 0.45;
     // desktop: arrive at the name from the right · phones (key below the name): come up from the key's side
     const c2x = narrow ? tx2 + (sx - tx2) * 0.2 + dist * 0.12 : tx2 + Math.sign(sx - tx2 || 1) * dist * 0.28;
     const c2y = narrow ? ty2 + (sy - ty2) * 0.5 : ty2 - dist * 0.1;
+    hull(c1x, c1y); hull(c2x, c2y);
     return `${d}C${c1x.toFixed(1)} ${c1y.toFixed(1)} ${c2x.toFixed(1)} ${c2y.toFixed(1)} ${tx2.toFixed(1)} ${ty2.toFixed(1)}`;
   }
-  function updateLeader(dt, t) {
+  // drawn on a 2D canvas, every beat (the board floats, the crosshair spins): as an <svg>, any shape moving made the page
+  // re-work its compositing layers (~4 ms a beat on a phone); a canvas just uploads its pixels. The glow is the svg's
+  // drop-shadow on the whole group: the group is drawn on a scratch canvas, then copied over with the shadow.
+  const lctx = leader.getContext('2d'), gCv = document.createElement('canvas'), gctx = gCv.getContext('2d');
+  const lenPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');   // the path's length, for drawing it in
+  const ORANGE = '#ff8a3d';
+  let lDpr = 1, lBox = null;
+  function sizeLeader() {
+    lDpr = devicePixelRatio || 1; lBox = null;
+    leader.width = gCv.width = Math.round(leader.clientWidth * lDpr); leader.height = gCv.height = Math.round(leader.clientHeight * lDpr);
+  }
+  function drawLeader(d, e, cr2, deg, sc, endA) {
+    // only the box round it is touched: the path's hull, the crosshair, the glow
+    const R = (cr2 + 8) * sc, pad = 24, W = leader.width, H = leader.height;
+    const x0 = Math.min(P.x - R, LB[0]), y0 = Math.min(P.y - R, LB[1]), x1 = Math.max(P.x + R, LB[2] + 5), y1 = Math.max(P.y + R, LB[3] + 5);
+    const bx = Math.max(0, Math.floor((x0 - pad) * lDpr)), by = Math.max(0, Math.floor((y0 - pad) * lDpr));
+    const box = [bx, by, Math.min(W, Math.ceil((x1 + pad) * lDpr)) - bx, Math.min(H, Math.ceil((y1 + pad) * lDpr)) - by];
+    lctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (lBox) lctx.clearRect(...lBox);
+    lBox = box;
+    if (box[2] <= 0 || box[3] <= 0) return;
+    // drawn in (the usual case): straight onto the canvas, the glow as each shape's shadow (all one orange, so a glow
+    // laid over a dot it overlaps looks as the svg's one shadow under the group did). Drawing in, the mask needs the
+    // dotted line on a layer of its own: the group goes on the scratch canvas, copied over with the shadow
+    const g = e < 1 ? gctx : lctx;
+    if (g === gctx) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(...box); }
+    else { g.shadowColor = 'rgba(255, 138, 61, .75)'; g.shadowBlur = 4 * lDpr; }   // drop-shadow(0 0 4px): σ 2 css px; shadows ignore the transform
+    g.save(); g.beginPath(); g.rect(...box); g.clip();
+    g.setTransform(lDpr, 0, 0, lDpr, 0, 0);
+    const path = new Path2D(d);
+    let L = 0;
+    if (e < 1) { lenPath.setAttribute('d', d); L = lenPath.getTotalLength(); }
+    if (e >= 1 || L * e > 0.01) {
+      g.strokeStyle = ORANGE; g.lineWidth = 3; g.lineCap = 'round'; g.lineJoin = 'miter'; g.setLineDash([0.1, 8]); g.lineDashOffset = 0;
+      g.stroke(path);
+      if (e < 1) {   // drawing in: the svg's mask, a wide stroke dashed the path's length and slid along it
+        g.globalCompositeOperation = 'destination-in';
+        g.strokeStyle = '#fff'; g.lineWidth = 12; g.lineJoin = 'round'; g.setLineDash([L, L]); g.lineDashOffset = L * (1 - e);
+        g.stroke(path);
+        g.globalCompositeOperation = 'source-over';
+      }
+    }
+    g.setLineDash([]); g.strokeStyle = g.fillStyle = ORANGE;
+    g.translate(P.x, P.y); g.rotate(deg * Math.PI / 180); g.scale(sc, sc);   // crosshair: ring and four ticks, a dot
+    const cross = new Path2D(`M${-cr2 - 7} 0H${-cr2 + 4}M${cr2 - 4} 0H${cr2 + 7}M0 ${-cr2 - 7}V${-cr2 + 4}M0 ${cr2 - 4}V${cr2 + 7}`);
+    cross.moveTo(cr2, 0); cross.arc(0, 0, cr2, 0, TAU);
+    g.lineWidth = 1.5; g.lineCap = 'round'; g.stroke(cross);
+    g.beginPath(); g.arc(0, 0, 2.2, 0, TAU); g.fill();
+    g.setTransform(lDpr, 0, 0, lDpr, 0, 0);
+    if (endA > 0) { g.globalAlpha = endA; g.beginPath(); g.arc(Tg.x, Tg.y, 4, 0, TAU); g.fill(); g.globalAlpha = 1; }   // the dot at the name
+    g.restore();
+    if (g === gctx) {
+      lctx.shadowColor = 'rgba(255, 138, 61, .75)'; lctx.shadowBlur = 4 * lDpr;
+      lctx.drawImage(gCv, ...box, ...box);
+    }
+    lctx.shadowBlur = 0;
+  }
+  function updateLeader(dt, t, m) {
     const k = current, want = k && (plugged || reduced) && travel < 0.02;
     leaderVis += ((want ? 1 : 0) - leaderVis) * Math.min(1, dt * 8);
-    leader.style.opacity = leaderVis.toFixed(3);
+    const op = leaderVis.toFixed(3); if (op !== leaderOp) leader.style.opacity = leaderOp = op;   // unchanged: no style work
     if (!want && leaderVis < 0.02) leaderP = 0;   // unplugged (scrolled back up): draw it in again next time
     if (!k || leaderVis < 0.01) return false;
     if (want) leaderP = Math.min(1, leaderP + dt / 1.0);
     const e = reduced ? 1 : easeInOut(leaderP);
-    const pr = panel.getBoundingClientRect(), cr = canvas.getBoundingClientRect();
+    const { pr, cr } = m;
     const toPx = (vec, out) => { vec.project(camera); return out.set(cr.left - pr.left + (vec.x + 1) / 2 * cr.width, cr.top - pr.top + (1 - vec.y) / 2 * cr.height); };
     toPx(k.node.localToWorld(v.set(0, CAP_H / 2, 0)), P);
     const edge = toPx(k.node.localToWorld(v2.set(Math.min(k.key.w, 1.6) / 2, CAP_H / 2, 0)), new THREE.Vector2());
     const keyPx = Math.max(14, P.distanceTo(edge) * 2);
-    const lines = rNameText.getClientRects(), last = lines[lines.length - 1];
+    const last = m.line;
     if (!last) return false;
     Tg.set(last.right - pr.left + 22, last.top - pr.top + last.height * 0.5);
     const d = leaderPath(P.x, P.y, Tg.x, Tg.y, keyPx * 0.22, keyPx * 0.95);
-    lPath.setAttribute('d', d); lMask.setAttribute('d', d);
-    const L = lPath.getTotalLength();
-    lMask.style.strokeDasharray = `${L} ${L}`; lMask.style.strokeDashoffset = (L * (1 - e)).toFixed(1);
-    const cr2 = keyPx * 0.42;
-    crossRing.setAttribute('r', cr2.toFixed(1));
-    crossTicks.setAttribute('d', `M${-cr2 - 7} 0H${-cr2 + 4}M${cr2 - 4} 0H${cr2 + 7}M0 ${-cr2 - 7}V${-cr2 + 4}M0 ${cr2 - 4}V${cr2 + 7}`);
-    cross.setAttribute('transform', `translate(${P.x.toFixed(1)} ${P.y.toFixed(1)}) rotate(${(reduced ? 0 : t * 30) % 360}) scale(${(0.6 + 0.4 * easeOut(leaderP * 3)).toFixed(3)})`);
-    lEnd.setAttribute('cx', Tg.x.toFixed(1)); lEnd.setAttribute('cy', Tg.y.toFixed(1));
-    lEnd.style.opacity = smooth(0.92, 1, e).toFixed(2);
+    drawLeader(d, e, keyPx * 0.42, (reduced ? 0 : t * 30) % 360, 0.6 + 0.4 * easeOut(leaderP * 3), smooth(0.92, 1, e));
     return leaderP < 1;
   }
 
@@ -714,11 +879,11 @@ export function mountKeyboard(section) {
   });
   panel.addEventListener('pointerleave', () => { mouseIn = 0; wake(); });
   const cA = new THREE.Vector3(), cB = new THREE.Vector3(), cC = new THREE.Vector3();
-  function drawDots(dt, presence) {
+  function drawDots(dt, presence, m) {
     if (!dW) return;
     mouseAmt += (mouseIn - mouseAmt) * Math.min(1, dt * 6);
     // the board's footprint on screen: centre, and half-width / half-depth of the tray
-    const cr = canvas.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+    const { cr, sr } = m;
     const px = vec => { vec.project(camera); return [cr.left - sr.left + (vec.x + 1) / 2 * cr.width, cr.top - sr.top + (1 - vec.y) / 2 * cr.height]; };
     const [cx, cy] = px(board.localToWorld(cA.set(0, 0, 0)));
     const [ax, ay] = px(board.localToWorld(cB.set(TRAY_W / 2, 0, 0)));
@@ -745,22 +910,42 @@ export function mountKeyboard(section) {
   }
 
   /* ── loop: runs continuously while on screen (the RGB animates), stops when off screen ── */
-  let raf = 0, last = performance.now(), visible = false, dirty = true, seqU = -1;
+  let raf = 0, last = performance.now(), visible = false, dirty = true, seqU = -1, drawnAt = -1e9, lastSig = [], still = false;
   let power = 0, onAt = -1, plugged = false, plugT = 0, t0 = performance.now();
   const col = new THREE.Color(), hot = new THREE.Color();
-  function wake() { dirty = true; if (visible && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); } }
-  function frame(now) {
+  // every rect the frame needs, measured in the shared read pass (before anything writes styles this frame)
+  const job = {
+    read(now) {
+      if (waits(now)) return null;   // nothing to measure for a frame that waits for the beat (below)
+      const lines = rNameText.getClientRects();
+      return { dk: dockFn ? dockFn() : null, pr: panel.getBoundingClientRect(), cr: fly ? screenRect() : canvas.getBoundingClientRect(),
+        sr: stage.getBoundingClientRect(), line: lines[lines.length - 1] };
+    },
+    write: (now, m) => frame(now, m),
+  };
+  const waits = now => still && !dirty && beat(now) === beat(drawnAt);
+  function wake() { dirty = true; if (visible && !raf) { last = performance.now(); raf = 1; schedule(job); } }
+  function frame(now, m) {
     raf = 0;
     if (!visible) return;   // a frame queued before it left the screen: don't re-enter fly mode and leave a stale board on top
+    // idle (nothing moved last frame, no input or scroll since: those wake() it, dirty): only the slow drifts change, drawn
+    // once a beat of the 30 Hz grid, so working them out waits for the beat too (dt then spans both frames)
+    // (!m: the read pass skipped measuring, and something woke it since, in this same frame: the book pressing keys)
+    if (waits(now) || !m) { raf = 1; schedule(job); return; }
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     const t = (now - t0) / 1000;
-    let moving = !reduced;
-    const dk = dockFn ? dockFn() : null;   // the book, if it has taken the keyboard
+    let moving = false;   // anything really moving: drawn every frame. Otherwise only the slow drifts (rainbow, float, cord) change
+    const dk = m.dk;   // the book, if it has taken the keyboard
+    // the book's eased glide and the page's layout move the board too
+    const { cr: c0, sr: s0 } = m, sig = [c0.width, c0.height, s0.left, s0.top, s0.width, s0.height];
+    if (dk) sig.push(dk.travel, dk.drop, dk.hang.x, dk.hang.y, dk.hang.w, dk.dock.x, dk.dock.y, dk.dock.w);
+    if (sig.length !== lastSig.length || sig.some((v, i) => v !== lastSig[i])) moving = true;
+    lastSig = sig;
     travel = dk ? dk.travel : 0;
-    setFly(travel > 0.0005);
+    if (setFly(travel > 0.0005)) m.cr = fly ? screenRect() : canvas.getBoundingClientRect();   // moved to / from the full-screen layer (rare)
 
     // where the scroll has got to (followed with a little easing, so scrubbing glides)
-    const uT = reduced ? 1 : clamp((innerHeight - panel.getBoundingClientRect().top) / innerHeight, 0, 1.2);
+    const uT = reduced ? 1 : clamp((innerHeight - m.pr.top) / innerHeight, 0, 1.2);
     seqU = seqU < 0 ? uT : seqU + (uT - seqU) * (1 - Math.exp(-10 * dt));
     if (Math.abs(uT - seqU) < 0.0005) seqU = uT; else moving = true;
     const range = ([a, b]) => clamp((seqU - a) / (b - a), 0, 1);
@@ -802,17 +987,23 @@ export function mountKeyboard(section) {
         const sp = want > k.press ? 22 : 12;   // snappy down, softer up
         k.press += (want - k.press) * Math.min(1, dt * sp);
         if (Math.abs(want - k.press) > 0.002) moving = true; else k.press = want;
-        k.sel += ((k === current && plugged && travel < 0.3 ? flicker : 0) - k.sel) * Math.min(1, dt * 7);   // lit even with the RGB switched off
+        const sel = k === current && plugged && travel < 0.3 ? flicker : 0;
+        k.sel += (sel - k.sel) * Math.min(1, dt * 7);   // lit even with the RGB switched off
+        if (Math.abs(sel - k.sel) > 0.002) moving = true;
         k.lit += ((k.hold > 0 ? 1 : 0) - k.lit) * Math.min(1, dt * 8);
         if (Math.abs((k.hold > 0 ? 1 : 0) - k.lit) > 0.002) moving = true;
-        k.node.position.y = CAP_Y - k.press * PRESS;
-        k.mat.emissive.copy(k.cat).multiplyScalar(k.press * 0.18 + k.sel * 0.42 + k.lit * 0.5);
+        const y = CAP_Y - k.press * PRESS, e = k.press * 0.18 + k.sel * 0.42 + k.lit * 0.5;
+        if (y !== k.y) { k.y = k.node.position.y = y; k.cm.setMatrixAt(k.ci, m4.makeTranslation(k.cx, y, k.cz)); k.cm.instanceMatrix.needsUpdate = true;
+          k.lm.setMatrixAt(k.lj, legendAt(k, y)); k.lm.instanceMatrix.needsUpdate = true; }
+        if (e !== k.e) { k.e = e; k.cm.geometry.attributes.iEm.setXYZ(k.ci, k.cat.r * e, k.cat.g * e, k.cat.b * e); k.cm.geometry.attributes.iEm.needsUpdate = true; }
         // underglow: rainbow at this spot (when powered), turning the category colour as it's pressed / selected / lit
         hueJS(rgbAt(k.cx, k.cz, reduced ? 0 : t), col).multiplyScalar(glow * 0.42);
         col.lerp(hot.copy(k.cat).multiplyScalar(1.5), Math.max(k.press, k.sel, k.lit));
-        k.light.material.color.copy(col);
-        k.light.visible = glow > 0.01 || k.press > 0.01 || k.sel > 0.01 || k.lit > 0.01;
+        lights.setColorAt(k.li, col);
+        const on = glow > 0.01 || k.press > 0.01 || k.sel > 0.01 || k.lit > 0.01;
+        if (on !== k.lightOn) { k.lightOn = on; lights.setMatrixAt(k.li, on ? k.lightM : OFF); lights.instanceMatrix.needsUpdate = true; }
       }
+      lights.instanceColor.needsUpdate = true;
       if (current) {
         spill.visible = current.sel > 0.01;
         spillU.uC.value.set(current.cx, current.cz); spillU.uR.value.set((current.key.w + 1.7) / 2, 1.35);
@@ -839,16 +1030,17 @@ export function mountKeyboard(section) {
     // resting angle: its own (in the section) → turned toward the book (docked)
     rot.set(REST.x + (DOCK_ROT.x - REST.x) * tv, REST.y + (DOCK_ROT.y - REST.y) * tv, 0);
     // where the board goes on screen: its panel → waiting by the closed book → resting by the open book
-    const cr = canvas.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+    const { cr, sr } = m;
     const drop = dk ? dk.drop : 0;
     let R = { cx: sr.left + sr.width * (1 + fill.tx) / 2, cy: sr.top + sr.height * (1 - fill.ty) / 2, w: fill.w * sr.width, h: fill.h * sr.height };
+    let floatX = 0, floatY = 0;
     if (dk && tv > 0) {
       const e = reduced ? drop : easeInOut(drop), h = dk.hang, d = dk.dock;
       const tx2 = h.x + (d.x - h.x) * e, ty2 = h.y + (d.y - h.y) * e, tw = h.w + (d.w - h.w) * e;
       R = { cx: R.cx + (tx2 - R.cx) * tv, cy: R.cy + (ty2 - R.cy) * tv, w: R.w + (tw - R.w) * tv, h: R.h + (tw - R.h) * tv };
-      if (!reduced) {   // never quite still by the book: a slow float, like it's resting on water
-        const fl = tw * tv;
-        R.cx += Math.sin(t * 0.63) * fl * 0.014; R.cy += Math.sin(t * 0.9 + 1) * fl * 0.022;
+      if (!reduced) {   // never quite still by the book: a slow float, like it's resting on water (added after the spring:
+        const fl = tw * tv;   // it isn't something the board has to catch up with, so a board at rest by the book counts as idle)
+        floatX = Math.sin(t * 0.63) * fl * 0.014; floatY = Math.sin(t * 0.9 + 1) * fl * 0.022;
       }
     }
     // once it has left its panel it isn't pinned to the scroll: it follows its target on a soft spring,
@@ -867,6 +1059,7 @@ export function mountKeyboard(section) {
       swingX = clamp(spr.vx / 1800, -1, 1) * f; swingY = clamp(spr.vy / 1800, -1, 1) * f;
       if (Math.abs(spr.vx) + Math.abs(spr.vy) + Math.abs(spr.vw) > 2 || Math.abs(R.cx - spr.x) + Math.abs(R.cy - spr.y) > 0.5) moving = true;
     } else spr = null;
+    R.cx += floatX; R.cy += floatY;
     // it leans into its own motion, idles with a slow drift, and squashes a touch as it lands by the open book
     const idle = reduced ? 0 : Math.sin(t * 1.2) * 0.03 * tv, drift = reduced ? 0 : Math.sin(t * 0.45) * 0.07 * tv;
     board.rotation.set(rot.x + tiltX + pitch + swingY * 0.35 + idle * 0.6, rot.y + tiltY + spin + (1 - slide) * 0.7 + drift, (1 - slide) * -0.12 - swingX * 0.45 + idle);
@@ -876,7 +1069,7 @@ export function mountKeyboard(section) {
 
     board.updateMatrixWorld();
     if (mouse && (fly || slide < 1)) needPick = true;   // the board is moving under the cursor
-    if (needPick && keys.length) { needPick = false; setHover(mouse && !drag && travel < 0.97 ? pick(mouse) : null); }
+    if (needPick && keys.length) { needPick = false; setHover(mouse && !drag && travel < 0.97 ? pick(mouse, cr) : null); }
     demo(now);
     // the cord trails off the top of the screen in a loose S: first toward the top of its own panel
     // (scrolling away), then up and out above the keyboard. The S breathes with its motion.
@@ -891,29 +1084,37 @@ export function mountKeyboard(section) {
       stretchU.uSag.value = -0.05 * tv - swingY * 0.04;
       stretchU.uPh.value = reduced ? 0 : Math.sin(t * 0.9) * 0.6 * tv - swingX * 1.5;
     }
-    if (updateLeader(dt, t)) moving = true;
-    if (drawDots(dt, slide * (1 - smooth(0, 0.3, travel)))) moving = true;
-    if (moving || dirty) {
+    if (updateLeader(dt, t, m)) moving = true;
+    if (drawDots(dt, slide * (1 - smooth(0, 0.3, travel)), m)) moving = true;
+    // ...and those are drawn 30 times a second: a step is under half a pixel, and an idle board costs half as much (phones)
+    if (moving || dirty || (!reduced && beat(now) !== beat(drawnAt))) {
+      drawnAt = now;
       if (fly) {   // drawn on the full-screen layer: clip to the panel at first, opening up as it leaves
         const o = smooth(0, 0.25, travel), lerp = (a, b) => a + (b - a) * o;
         const x0 = Math.max(0, lerp(sr.left, 0)), y0 = Math.max(0, lerp(sr.top, 0));
         const x1 = Math.min(cr.width, lerp(sr.right, cr.width)), y1 = Math.min(cr.height, lerp(sr.bottom, cr.height));
+        const [ox, oy] = cropTo(contentBox(cr), [x0, y0, x1, y1], cr), r = crop.r, V = camera.view;
         renderer.setScissorTest(false); renderer.clear();
         if (x1 > x0 && y1 > y0) {
-          renderer.setScissorTest(true); renderer.setScissor(x0, cr.height - y1, x1 - x0, y1 - y0);
+          const sx = V.offsetX, sy = V.offsetY;   // the window of fitTo()'s full view that the cut-down canvas shows
+          camera.setViewOffset(cr.width, cr.height, sx + ox / r, sy + oy / r, crop.bw / r, crop.bh / r); camera.updateProjectionMatrix();
+          const X0 = Math.round(x0 * r) - ox, X1 = Math.round(x1 * r) - ox, Y0 = Math.round(y0 * r) - oy, Y1 = Math.round(y1 * r) - oy;
+          renderer.setScissorTest(true); renderer.setScissor(X0, crop.bh - Y1, X1 - X0, Y1 - Y0);
           renderer.render(scene, camera); renderer.setScissorTest(false);
+          camera.setViewOffset(cr.width, cr.height, sx, sy, cr.width, cr.height); camera.updateProjectionMatrix();
         }
       } else renderer.render(scene, camera);
       dirty = false;
     }
-    if (visible && !raf && (moving || !reduced || fly)) raf = requestAnimationFrame(frame);   // !raf: a wake() during this frame already queued one
+    still = !moving;
+    if (visible && !raf && (moving || !reduced || fly)) { raf = 1; schedule(job); }   // (the drifts keep it going)   // !raf: a wake() during this frame already queued one
   }
   // on screen: its own panel, or anything the book asked to watch
   const seen = new Set();
   const io = new IntersectionObserver(entries => {
     entries.forEach(en => (en.isIntersecting ? seen.add(en.target) : seen.delete(en.target)));
     visible = seen.size > 0;
-    if (visible) wake(); else { cancelAnimationFrame(raf); raf = 0; setFly(false); }
+    if (visible) { sizeRenderer(); wake(); } else { raf = 0; setFly(false); }   // an already-queued frame sees !visible and stops
   }, { threshold: 0 });
   io.observe(panel);
   new ResizeObserver(resize).observe(stage);
@@ -923,7 +1124,30 @@ export function mountKeyboard(section) {
 
   resize();
   show(firstKey);
-  buildKeys().then(wake);
+  // compile every shader now, in the background (KHR_parallel_shader_compile), rather than on the first frame it's seen:
+  // that compile was a visible hitch on scrolling into Skills. Hidden parts (key glows too) are shown for it, then put back.
+  // Then, while the loader still covers the page, one real draw: Chrome on Windows finishes each shader at its first
+  // draw (~200 ms over a dozen of them, shadow passes included), and that too was a hitch on the way into Skills.
+  // The canvas is cleared after it; the board's first visible frame draws itself as usual.
+  const showAll = () => {
+    const was = [board.visible, cableRig.visible, spill.visible];
+    board.visible = cableRig.visible = spill.visible = true;
+    return () => { [board.visible, cableRig.visible, spill.visible] = was; };
+  };
+  const warm = () => {
+    let back = showAll();
+    const compiled = renderer.compileAsync(scene, camera);
+    back();
+    compiled.then(() => {
+      if (!document.body.classList.contains('is-loading')) return;
+      // nothing culled (the camera isn't framed on the board yet): every part has to be drawn to count
+      const culled = []; scene.traverse(o => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
+      back = showAll(); renderer.render(scene, camera); back();
+      culled.forEach(o => { o.frustumCulled = true; });
+      renderer.clear(); dirty = true;
+    }).catch(() => {});
+  };
+  buildKeys().then(() => { warm(); wake(); });
   return {
     renderer, scene,
     dock(fn) { dockFn = fn; wake(); },   // fn() → { travel, drop, hang, dock }

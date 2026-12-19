@@ -13,6 +13,8 @@
    a, button, input, textarea, select, label or [data-solid] keeps its click.
    ═════════════════════════════════════════════════════════════ */
 
+import { schedule, beat } from '../shared/frame.js';
+
 export const THEMES = {
   light: {
     base: [255, 255, 255],
@@ -277,7 +279,7 @@ export function createBackground(canvas, options = {}) {
   }
 
   function resize() {
-    canvas.width = Math.round(cssW() * bgScale); canvas.height = Math.round(cssH() * bgScale);
+    canvas.width = Math.round(cssW() * bgScale); canvas.height = Math.round(cssH() * bgScale); R.textSet = false;
     avoidZones = (C.avoid ? C.avoid() : []).map(z => ({ x: z.x * bgScale, y: z.y * bgScale, rx: z.rx * bgScale, ry: z.ry * bgScale }));
     R.W = canvas.width; R.H = canvas.height;
     R.cell = Math.max(4, Math.round(C.cell * bgScale));
@@ -459,7 +461,9 @@ export function createBackground(canvas, options = {}) {
       if (m > 0.001) { ctx.globalAlpha = m; ctx.drawImage(R.overlayD, 0, 0); }
       ctx.globalAlpha = 1;
     }
-    ctx.font = R.font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    // set once per canvas size (resizing resets them): assigning ctx.font re-parses the font string every time, even the
+    // same one, and that alone was ~2 ms of every phone frame. Nothing else here changes these three
+    if (!R.textSet) { ctx.font = R.font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; R.textSet = true; }
     const half = R.cell / 2 + 0.5, occ = R.occ;
     const sw = mixable ? mix : 1;   // stars fade in as it goes dark
     if (stars.length && sw > 0.02) {
@@ -519,17 +523,22 @@ export function createBackground(canvas, options = {}) {
   }
 
   /* ── loop (pauses with the tab) ── */
-  let raf = 0, last = 0, running = false, wanted = C.autostart !== false;
+  let last = 0, running = false, wanted = C.autostart !== false;
+  const job = { write: now => { if (running) frame(now); } };   // drawn in the shared frame's write pass
+  // drawn 30 times a second (the sky's glows already move at 15): on a 9 px grid a butterfly crosses at most a cell or so
+  // in that time, so faster only redraws the same picture, and every redraw also makes each glass panel over it filter it
+  // again. While the loader drives it (held), every frame, in step with the loader's own drawing.
   function frame(now) {
+    if (!held && beat(now) === beat(last)) { schedule(job); return; }   // once per beat of the shared 30 Hz grid
     const dt = Math.min(C.maxDt, (now - last) / 1000 || 0); last = now;
     if (!reduced && !held) step(dt);
     else if (held) for (const e of entities) A.prep(e);   // wings follow the synced phase
     render(dt, now);
-    raf = requestAnimationFrame(frame);
+    schedule(job);
   }
   let onScreen = true;
-  function start() { wanted = true; if (running || document.hidden || !onScreen) return; running = true; last = performance.now(); raf = requestAnimationFrame(frame); }
-  function stop() { running = false; cancelAnimationFrame(raf); }
+  function start() { wanted = true; if (running || document.hidden || !onScreen) return; running = true; last = performance.now(); schedule(job); }
+  function stop() { running = false; }   // a queued frame sees !running and skips
   const onVis = () => (document.hidden ? stop() : wanted && start());
   let io = null, ro = null;
   if (C.fit === 'element') {   // scrolling layers: pause offscreen, follow the element's size
@@ -541,6 +550,8 @@ export function createBackground(canvas, options = {}) {
   let rt = 0;
   const onResize = () => { clearTimeout(rt); rt = setTimeout(resize, 120); };
   addEventListener('resize', onResize);
+  const onFonts = () => { R.textSet = false; };   // a font that loads later only shows once ctx.font is set again
+  document.fonts?.addEventListener('loadingdone', onFonts);
 
   resize();
   if (wanted) start();
@@ -566,7 +577,7 @@ export function createBackground(canvas, options = {}) {
       stop();
       removeEventListener('pointermove', onMove); removeEventListener('pointerdown', onDown);
       document.removeEventListener('pointerleave', onLeave); removeEventListener('blur', onLeave);
-      document.removeEventListener('visibilitychange', onVis); removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onVis); removeEventListener('resize', onResize); document.fonts?.removeEventListener('loadingdone', onFonts);
       io?.disconnect(); ro?.disconnect();
     },
   };

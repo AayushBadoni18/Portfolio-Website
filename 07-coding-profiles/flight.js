@@ -18,6 +18,9 @@ const EASE = {
   sine: t => -(Math.cos(Math.PI * t) - 1) / 2,
 };
 
+import { schedule } from '../shared/frame.js';
+import { onGrid } from '../shared/stepped.js';
+
 export const FLY = {
   len: 3.4,          // flight length, in screen heights of scrolling
   persp: 1300,       // camera lens (px)
@@ -80,7 +83,7 @@ export function cameraFlight({ fly, stick, panel, grid, glass, hud, tiles, setIn
     const vh = innerHeight;
     L = FLY.len * vh * S[M]; fly.style.setProperty('--fly-len', `${L + FLY.hold * vh}px`);
     // grid space: px from the grid's top-left, untransformed (offset* ignore transforms)
-    for (const t of F) slot[t.id] = { x: t.el.offsetLeft + t.el.offsetWidth / 2, y: t.el.offsetTop + t.el.offsetHeight / 2 };
+    for (const t of F) slot[t.id] = { x: t.el.offsetLeft + t.el.offsetWidth / 2, y: t.el.offsetTop + t.el.offsetHeight / 2, w: t.el.offsetWidth / 2, h: t.el.offsetHeight / 2 };
     const A = slot.cf;
     for (const [id, s] of Object.entries(SET)) P[id] = { x: A.x + s[0] * W, y: A.y + s[1] * W, z: s[2] * W, ry: s[3], rx: s[4] };
     // pinned just under where the nav bar rests (it tucks away, but comes back when reached for):
@@ -114,13 +117,14 @@ export function cameraFlight({ fly, stick, panel, grid, glass, hud, tiles, setIn
     return c;
   }
 
-  function render(dt) {
+  function render(dt, fr = fly.getBoundingClientRect()) {   // fr: the flight's rect (measured in the shared read pass when scrolling)
     if (p >= 1) {   // home: hand the plain grid back
       if (!done) {
         done = true;
         for (const t of F) t.el.style.transition = 'none';   // snap home (a jump past the flight shouldn't drift back through the tiles' own transitions)
-        section.classList.remove('pf-flying'); grid.style.transform = '';
-        for (const t of F) { for (const v of ['--fly', '--dof', '--op', '--rim']) t.el.style.removeProperty(v); t.filt = t.op = ''; setIn(t, true); }
+        section.classList.remove('pf-flying');
+        for (const t of F) t.el.style.zIndex = '';
+        for (const t of F) { for (const v of ['--fly', '--dof', '--op', '--rim']) t.el.style.removeProperty(v); t.filt = t.op = ''; t.soft = false; t.el.classList.remove('pf-soft'); onGrid(t.el); setIn(t, true); }
         grid.offsetWidth; for (const t of F) t.el.style.transition = '';
         glass.style.removeProperty('--glass'); glass.style.visibility = ''; hud.classList.remove('on'); prev = null;
       }
@@ -128,7 +132,8 @@ export function cameraFlight({ fly, stick, panel, grid, glass, hud, tiles, setIn
     }
     done = false; section.classList.add('pf-flying');
     const c = camAt(p);
-    grid.style.transform = `translate3d(${C.x.toFixed(1)}px,${C.y.toFixed(1)}px,0) perspective(${FLY.persp}px) translateZ(${(-c.d).toFixed(1)}px) rotateX(${c.rx.toFixed(2)}deg) rotateY(${c.ry.toFixed(2)}deg) rotateZ(${c.rz.toFixed(2)}deg) translate3d(${(-c.x).toFixed(1)}px,${(-c.y).toFixed(1)}px,${(-c.z).toFixed(1)}px)`;
+    const cam = `translate3d(${C.x.toFixed(1)}px,${C.y.toFixed(1)}px,0) perspective(${FLY.persp}px) translateZ(${(-c.d).toFixed(1)}px) rotateX(${c.rx.toFixed(2)}deg) rotateY(${c.ry.toFixed(2)}deg) rotateZ(${c.rz.toFixed(2)}deg) translate3d(${(-c.x).toFixed(1)}px,${(-c.y).toFixed(1)}px,${(-c.z).toFixed(1)}px)`;
+    const G = new DOMMatrix(cam), depth = [];
 
     // motion blur from how fast the camera is moving (whips smear, slow drifts stay sharp)
     let v = 0;
@@ -136,23 +141,31 @@ export function cameraFlight({ fly, stick, panel, grid, glass, hud, tiles, setIn
     prev = c;
     mb = damp(mb, clamp((v - 1400) / 320, 0, 9), 14, dt);
 
-    const fr = fly.getBoundingClientRect(), arrive = smooth(clamp(1 - fr.top / innerHeight));   // the set fades up as it arrives
+    const arrive = smooth(clamp(1 - fr.top / innerHeight));   // the set fades up as it arrives
     let busy = mb > .05;
     F.forEach((t, i) => {
       // home: from the set into its slot
       const k = EASE.expo(clamp((p - COLLECT[0] - i * COLLECT[1]) / COLLECT[2])), s = P[t.id], o = slot[t.id], r = 1 - k;
       t.el.style.setProperty('--rim', r.toFixed(3));   // its liquid-glass rim, while it's in the air
-      t.el.style.setProperty('--fly', k >= 1 ? 'none' : `translate3d(${((s.x - o.x) * r).toFixed(1)}px,${((s.y - o.y) * r).toFixed(1)}px,${(s.z * r).toFixed(1)}px) rotateY(${(s.ry * r).toFixed(2)}deg) rotateX(${(s.rx * r).toFixed(2)}deg)`);
+      const M = new DOMMatrix().translateSelf(o.w - o.x, o.h - o.y).multiplySelf(G).translateSelf(o.x, o.y);
+      if (k < 1) M.translateSelf((s.x - o.x) * r, (s.y - o.y) * r, s.z * r).rotateAxisAngleSelf(0, 1, 0, s.ry * r).rotateAxisAngleSelf(1, 0, 0, s.rx * r);
+      M.translateSelf(-o.w, -o.h);
+      t.el.style.setProperty('--fly', M.toString());
+      depth.push([G.multiply(new DOMMatrix().translateSelf(o.x, o.y)).multiply(k < 1 ? new DOMMatrix().translateSelf((s.x - o.x) * r, (s.y - o.y) * r, s.z * r) : new DOMMatrix()).m44, t]);
       // depth of field: the tile in shot is sharp, the rest soft and dim
       const want = c.focus === 'all' ? 1 : c.focus === t.id ? 1 : c.focus ? 0 : .45;
       t.f = damp(t.f, want, 6, dt); if (Math.abs(want - t.f) > .01) busy = true; else t.f = want;
       const blur = Math.round(((1 - t.f) * 6 + mb) * 4) / 4, bright = (.5 + .5 * t.f).toFixed(2);
       const filt = blur < .25 && bright === '1.00' ? 'none' : `blur(${blur}px) brightness(${bright})`;
       if (filt !== t.filt) { t.filt = filt; t.el.style.setProperty('--dof', filt); }
+      // a soft (blurred) tile holds its little animations still: the blur is then drawn once and reused, not redone every frame
+      const soft = blur >= 1; if (soft !== t.soft) { t.soft = soft; t.el.classList.toggle('pf-soft', soft); if (!soft) onGrid(t.el); }
       const op = arrive >= .999 ? '1' : arrive.toFixed(3);
       if (op !== t.op) { t.op = op; t.el.style.setProperty('--op', op); }
       setIn(t, p >= first[t.id] - .03);
     });
+    // nearer tiles on top: w grows with distance from the lens, so the farthest is drawn first
+    depth.sort((a, b) => b[0] - a[0]).forEach(([, t], i) => { const z = String(i + 1); if (t.el.style.zIndex !== z) t.el.style.zIndex = z; });
     const g = smooth(clamp((p - GLASS[0]) / (GLASS[1] - GLASS[0])));
     glass.style.setProperty('--glass', g.toFixed(3));
     glass.style.visibility = g > 0 ? '' : 'hidden';   // unformed: at opacity 0 its refraction still ran over the whole panel every frame
@@ -162,16 +175,18 @@ export function cameraFlight({ fly, stick, panel, grid, glass, hud, tiles, setIn
     return busy;
   }
 
-  function frame(now) {
+  const job = { read: () => fly.getBoundingClientRect(), write: (now, fr) => frame(now, fr) };
+  function frame(now, fr) {
+    if (!on) { raf = 0; return; }   // switched to the plain grid while this frame was queued
     const dt = Math.min(.05, (now - last) / 1000); last = now;
     const skip = performance.now() < skipUntil;   // a nav jump glides past the flight with the grid already built
-    const target = skip ? 1 : toP(clamp(-fly.getBoundingClientRect().top / L));
+    const target = skip ? 1 : toP(clamp(-fr.top / L));
     p = p < 0 || skip ? target : damp(p, target, FLY.follow, dt);
     if (Math.abs(target - p) < .0004) p = target;
-    const busy = render(dt);
-    raf = p !== target || busy ? requestAnimationFrame(frame) : 0;
+    const busy = render(dt, fr);
+    if (p !== target || busy) schedule(job); else raf = 0;
   }
-  const wake = () => { if (on && !raf) { last = performance.now(); raf = requestAnimationFrame(frame); } };
+  const wake = () => { if (on && !raf) { last = performance.now(); raf = 1; schedule(job); } };
 
   function set() {
     const want = mq.matches;
@@ -179,7 +194,7 @@ export function cameraFlight({ fly, stick, panel, grid, glass, hud, tiles, setIn
     on = want; fly.classList.toggle('on', on);
     if (on) { p = -1; done = false; measure(); wake(); }
     else {   // back to the plain grid (phones, reduced motion)
-      cancelAnimationFrame(raf); raf = 0; p = 1; done = false; render(0);
+      raf = 0; p = 1; done = false; render(0);
     }
   }
   addEventListener('scroll', wake, { passive: true });

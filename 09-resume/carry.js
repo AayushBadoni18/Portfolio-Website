@@ -21,6 +21,7 @@ const clamp = v => Math.min(1, Math.max(0, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 const ease = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
 const mix = (a, b, k) => a + (b - a) * k;
+import { schedule } from '../shared/frame.js';
 
 export function carryLaptop(deck, dock, setArrive) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { setArrive(1); return; }
@@ -31,9 +32,15 @@ export function carryLaptop(deck, dock, setArrive) {
   document.body.append(sky);
 
   let p = 0, raf = 0, flying = false, K = 0, rel = { w: 0, dy: 0 };
-  const progress = () => { const a = deck.liftY(), b = dock().y; return b > a ? clamp((scrollY - a) / (b - a)) : 0; };
+  // everything it measures, read in the shared frame's read pass (dock() measures Resume's stage on every call: once a frame)
+  const measure = () => {
+    const d = dock(), a = deck.liftY();
+    p = d.y > a ? clamp((scrollY - a) / (d.y - a)) : 0;
+    return { d, to: flying ? d.at() : null, h: lap.home.getBoundingClientRect(), c: cv.getBoundingClientRect() };
+  };
+  const job = { read: measure, write: (now, M) => frame(M) };
 
-  function frame() {
+  function frame(M) {
     raf = 0;
     const L = lap.L, out = p > 0 && p < 1 && !!L, arrive = smooth(CARRY.swap[0], CARRY.swap[1], p);
     setArrive(L ? arrive : 1);
@@ -50,25 +57,27 @@ export function carryLaptop(deck, dock, setArrive) {
         cv.style.cssText = ''; lap.home.append(cv); sky.style.display = 'none'; L.pose({ x: 0, ry: -.16 });
       }
       lap.carry(out);
+      M = null;   // it just moved layers: measure again (only on take-off and landing)
     }
     if (!out) return;
-    const to = dock().at(), h = lap.home.getBoundingClientRect();
+    if (!M) M = measure();
+    const { d, to, h, c } = M;
     const lift = smooth(0, CARRY.lift, p), m = ease(clamp((p - CARRY.lift) / (1 - CARRY.lift)));
     const from = { x: h.left + h.width / 2, y: h.top + h.height * (.5 + rel.dy), w: h.width * rel.w * (1 + CARRY.grow * lift) };
     const x = mix(from.x, to.x, m), w = mix(from.w, to.w, m);
     const y = mix(from.y, to.y, m) - CARRY.rise * lift * (1 - m) - Math.sin(m * Math.PI) * innerHeight * CARRY.arc;
     L.zoom(w / (K * innerHeight));
     // turn toward the angle Resume's laptop is seen at (it floats off-centre), so they match when one replaces the other
-    const R = dock().laptop?.posed;
+    const R = d.laptop?.posed;
     if (R) L.pose({ x: R.x * m, ry: mix(-.16, R.ry, m) });
     // the laptop draws round the canvas's middle (plus its float): shift the canvas so its centre lands on x, y
-    const r = L.rect(), c = cv.getBoundingClientRect(), ox = r ? r.x - (c.left + c.width / 2) : 0, oy = r ? r.y - (c.top + c.height / 2) : 0;
+    const r = L.rect(c), ox = r ? r.x - (c.left + c.width / 2) : 0, oy = r ? r.y - (c.top + c.height / 2) : 0;
     cv.style.transform = `translate(${(x - ox - innerWidth / 2).toFixed(1)}px,${(y - oy - innerHeight / 2).toFixed(1)}px)`;
     cv.style.opacity = (1 - smooth(CARRY.swap[0] + .06, CARRY.swap[1], p)).toFixed(3);
-    lap.carry(true, dock().screen, smooth(CARRY.swap[0] - .2, CARRY.swap[0] + .05, p));   // its screen turns into the resume
-    raf = requestAnimationFrame(frame);
+    lap.carry(true, d.screen, smooth(CARRY.swap[0] - .2, CARRY.swap[0] + .05, p));   // its screen turns into the resume
+    raf = 1; schedule(job);
   }
-  const update = () => { p = progress(); if (!raf) raf = requestAnimationFrame(frame); };
+  const update = () => { if (!raf) { raf = 1; schedule(job); } };
   addEventListener('scroll', update, { passive: true }); addEventListener('resize', update);
   update();
 }

@@ -25,22 +25,16 @@
 .ft-w { display: inline-block; color: color-mix(in oklab, #ffffff, #c4bdf0 calc(var(--i) / var(--n, 1) * 100%));
   opacity: 0; transform: translateY(.35em); filter: blur(10px); }
 /* the slow pacing is only for arriving; leaving (off screen) resets at once, so it plays again next time */
-.ft.in .ft-w { opacity: 1; transform: none; filter: none; animation: ft-warm 2.6s ease-out var(--d) both;
-  transition: opacity 1.6s ease var(--d), transform 2s cubic-bezier(.16, 1, .3, 1) var(--d), filter 1.6s ease var(--d); }
-@keyframes ft-warm {
-  0% { text-shadow: 0 0 0 rgba(255, 214, 150, 0); }
-  30% { text-shadow: 0 0 22px rgba(255, 214, 150, .75), 0 0 2px rgba(255, 236, 200, .6); }
-  100% { text-shadow: 0 0 0 rgba(255, 214, 150, 0); }
-}
+.ft.in .ft-w { opacity: 1; transform: none; filter: none; animation: ft-word 2.6s steps(1) var(--d) both; }   /* keyframes: footer.js */
 
 .ft-q footer { margin-top: 5vh; font: 400 13px/1.4 "DM Sans", system-ui, sans-serif; color: rgba(243, 245, 251, .6);
   opacity: 0; }
-.ft.in .ft-q footer { transition: opacity 1.4s ease calc(var(--end, 3s) + 900ms); }
+.ft.in .ft-q footer { animation: ft-cite 1.4s steps(1) calc(var(--end, 3s) + 900ms) both; }   /* keyframes: footer.js */
 .ft-q cite { font-style: normal; font-weight: 700; color: #f3f5fb; }
 .ft-mine { display: inline-block; margin: 2.6vh 0 0; font: 700 clamp(18px, 1.45vw, 26px)/1.2 "Bricolage Grotesque", system-ui, sans-serif; letter-spacing: -.01em;
   background: linear-gradient(90deg, #8d7cff, #b98bff); -webkit-background-clip: text; background-clip: text; color: transparent;
   opacity: 0; transform: translateY(10px); filter: blur(6px); }
-.ft.in .ft-mine { transition: opacity 1.4s ease calc(var(--end, 3s) + 1.7s), transform 1.6s cubic-bezier(.16, 1, .3, 1) calc(var(--end, 3s) + 1.7s), filter 1.4s ease calc(var(--end, 3s) + 1.7s); }
+.ft.in .ft-mine { animation: ft-mine 1.6s steps(1) calc(var(--end, 3s) + 1.7s) both; }
 .ft.in .ft-q footer, .ft.in .ft-mine { opacity: 1; transform: none; filter: none; }
 
 .ft-bar { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 18px 28px;
@@ -56,15 +50,10 @@
 /* 心を燃やせ: a small flame under the links, the last thing to arrive */
 .ft-motto { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 7px;
   opacity: 0; transform: translateY(8px); }
-.ft.in .ft-motto { opacity: 1; transform: none; transition: opacity 1.6s ease calc(var(--end, 3s) + 2.6s), transform 1.8s cubic-bezier(.16, 1, .3, 1) calc(var(--end, 3s) + 2.6s); }
+.ft.in .ft-motto { opacity: 1; transform: none; animation: ft-motto 1.8s steps(1) calc(var(--end, 3s) + 2.6s) both; }
 .ft-motto [lang="ja"] { font: 600 24px/1 "Noto Serif JP", "Yu Mincho", "Hiragino Mincho ProN", serif; letter-spacing: .34em; margin-right: -.34em;
   background: linear-gradient(180deg, #fff1bd, #ffb347 50%, #ff6a3d); -webkit-background-clip: text; background-clip: text; color: transparent;
-  filter: drop-shadow(0 0 10px rgba(255, 140, 50, .45)); animation: ft-ember 3.2s ease-in-out infinite; }
-@keyframes ft-ember {
-  0%, 100% { filter: drop-shadow(0 0 9px rgba(255, 140, 50, .4)); }
-  45% { filter: drop-shadow(0 0 15px rgba(255, 150, 60, .62)); }
-  60% { filter: drop-shadow(0 0 11px rgba(255, 130, 45, .5)); }
-}
+  filter: drop-shadow(0 0 10px rgba(255, 140, 50, .45)); animation: ft-ember 3.2s steps(1) infinite; }   /* keyframes: footer.js */
 .ft-motto-en { font: 500 10px/1 "Geist Mono", ui-monospace, monospace; letter-spacing: .32em; margin-right: -.32em; text-transform: uppercase; color: rgba(243, 245, 251, .5); }
 .ft-bar a:hover, .ft-top:hover { transform: translateY(-1px); }
 html.is-dark .ft-bar .lg::after { opacity: .55; }
@@ -81,6 +70,5 @@ html.is-dark .ft-bar .lg::after { opacity: .55; }
   .ft-bar nav { justify-content: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ft.in .ft-w, .ft.in .ft-q footer, .ft.in .ft-mine, .ft.in .ft-motto { transition: none; }
-  .ft.in .ft-w, .ft-motto [lang="ja"] { animation: none; }
+  .ft.in .ft-w, .ft.in .ft-q footer, .ft.in .ft-mine, .ft.in .ft-motto, .ft-motto [lang="ja"] { animation: none; }
 }

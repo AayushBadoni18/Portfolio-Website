@@ -18,6 +18,13 @@ import { sectionHeading, playHeading } from '../02-navigation/heading.js';
 import { CARDS, LOGO, makeCard, loadLogos, CW, CH, FONTS } from './cards-art.js';
 import { ACH, STORY } from './achievements.js';
 import { darkMix } from '../01-background/zones.js';
+import { schedule, beat } from '../shared/frame.js';
+import { pixelRatio, onQuality } from '../shared/quality.js';
+import { steppedKeyframes, EASE } from '../shared/stepped.js';
+
+// the hint's arrow nudging side to side inside its glass pill, stepped (shared/stepped.js): moving every frame, it made the
+// glass re-filter every frame (on an integrated GPU that alone was more than half of the section's GPU time)
+steppedKeyframes('ac-nudge', 2.4, [[0, -2], [.5, 2, EASE.easeInOut], [1, -2, EASE.easeInOut]], v => `translate:${v}px 0`);
 
 const TAU = Math.PI * 2;
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -44,7 +51,7 @@ const VERT = `
     gl_Position = projectionMatrix * mv;
   }`;
 const FRAG = `
-  uniform sampler2D map; uniform vec3 uCol, uFog, uGold; uniform float uAspect, uSheen, uHolo, uNear, uFar, uGlow;
+  uniform sampler2D map; uniform vec3 uCol, uFog, uGold; uniform float uAspect, uSheen, uHolo, uNear, uFar, uGlow, uBmp;
   varying vec2 vUv; varying float vDepth;
   float sdRR(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
   void main() {
@@ -53,7 +60,9 @@ const FRAG = `
     if (a < .01) discard;
     vec3 col;
     if (gl_FrontFacing) {
-      vec4 tx = texture2D(map, vUv); col = tx.rgb; a *= tx.a;
+      vec4 tx = texture2D(map, uBmp > .5 ? vec2(vUv.x, 1. - vUv.y) : vUv);   // uBmp: an ImageBitmap from the worker, upright and premultiplied
+      if (uBmp > .5 && tx.a > 0.) tx.rgb /= tx.a;
+      col = tx.rgb; a *= tx.a;
       // a holographic band sliding across as the card turns
       float f = vUv.x * .8 + vUv.y * .45 + uSheen, band = exp(-pow((fract(f) - .5) * 6., 2.));
       vec3 irid = .5 + .5 * cos(6.2831 * (f * 1.3 + vec3(0., .33, .67)));
@@ -151,11 +160,37 @@ export function mountCarousel(section) {
   /* ── the cards' art: a small copy for the ring, a full one for the card you open ── */
   const tex = cv => { const t = new THREE.CanvasTexture(cv); t.anisotropy = 8; t.colorSpace = THREE.NoColorSpace; return t; };
   const ART = CARDS.map((k, i) => makeCard(k, i, CARDS.length, RING_ART)), TEX = ART.map(a => tex(a.canvas));
+  const SEEN = ART.map(() => false), WAS = SEEN.slice(), cv3 = new THREE.Vector3();   // which cards are on screen, this frame and last
+  const NEXT = ART.map((_, k) => k);   // the clock tick each card's art is next drawn on (staggered)
+  // once the fonts and logos are in, a worker draws the ring's art (cards.worker.js) and this thread only uploads it;
+  // until then, or where a worker can't (no OffscreenCanvas, fonts that won't load), it's drawn here
+  let artW = null;
+  const BUSY = ART.map(() => false);
+  async function artWorker() {
+    const href = document.querySelector('link[href*="fonts.googleapis.com/css2"]')?.href;
+    if (!href || typeof OffscreenCanvas === 'undefined') return;
+    const logos = Object.fromEntries(await Promise.all(Object.entries(LOGO).map(async ([id, im]) => [id, await createImageBitmap(im)])));
+    const w = new Worker(new URL('./cards.worker.js', import.meta.url), { type: 'module' });
+    w.onmessage = ({ data }) => {
+      if ('ready' in data) { if (data.ready) artW = w; else w.terminate(); return; }
+      for (const { k, bmp } of data.out) {
+        const T = TEX[k];
+        if (T.image instanceof ImageBitmap) T.image.close();
+        T.image = bmp; T.needsUpdate = true; BMP[k].value = 1; BUSY[k] = false;
+      }
+    };
+    w.onerror = () => {   // back to drawing here, onto the cards' own canvases
+      w.terminate(); artW = null;
+      TEX.forEach((T, k) => { if (T.image instanceof ImageBitmap) { T.image.close(); T.image = ART[k].canvas; T.needsUpdate = true; BMP[k].value = 0; } });
+    };
+    w.postMessage({ init: { href, logos, scale: RING_ART } }, Object.values(logos));
+  }
   const BIG = [];
   const big = k => (BIG[k] ||= (a => ({ art: a, tex: tex(a.canvas) }))(makeCard(CARDS[k], k)));
 
   /* ── three ── */
-  const mkR = cv => { const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true }); r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.outputColorSpace = THREE.LinearSRGBColorSpace; return r; };
+  const mkR = cv => { const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true }); r.setPixelRatio(pixelRatio()); r.outputColorSpace = THREE.LinearSRGBColorSpace;
+    r.debug.checkShaderErrors = import.meta.env.DEV; return r; };   // production: no blocking compile-log query on first use
   const ringR = mkR(ringCv), focusR = mkR(focusCv);
   const camera = new THREE.PerspectiveCamera(15, 1, .1, 100);
   const scene = new THREE.Scene(), fscene = new THREE.Scene();
@@ -167,10 +202,11 @@ export function mountCarousel(section) {
   const FOG = new THREE.Vector3(), FOG_L = new THREE.Vector3(.94, .95, .99), FOG_D = new THREE.Vector3(.05, .06, .11);
   const fogNow = () => FOG.lerpVectors(FOG_L, FOG_D, darkMix());
   const GLOW = { value: 0 }, GOLD = { value: new THREE.Vector3(...RAYS.gold) };   // shared by every card: how lit the word is
-  const mkMat = k => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, transparent: true, side: THREE.DoubleSide,
+  const BMP = CARDS.map(() => ({ value: 0 }));   // per card: 1 once its texture is the worker's bitmap
+  const mkMat = (k, bmp = BMP[k]) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, transparent: true, side: THREE.DoubleSide,
     uniforms: { map: { value: TEX[k] }, uCol: { value: raw(CARDS[k].c) }, uBend: { value: 1 }, uR: { value: R },
       uAspect: { value: H / W }, uSheen: { value: 0 }, uHolo: { value: .16 }, uNear: { value: 9.6 }, uFar: { value: 12.4 }, uFog: { value: FOG },
-      uGlow: GLOW, uGold: GOLD } });
+      uGlow: GLOW, uGold: GOLD, uBmp: bmp } });
   const cards = Array.from({ length: N }, (_, i) => { const m = new THREE.Mesh(geo, mkMat(i % CARDS.length)); m.userData.i = i; ring.add(m); return m; });
   // each card's stand-in for the light mask: the same bent shape (it shares the card's uniforms), solid black
   const MAT = cards.map(m => m.material);
@@ -230,10 +266,14 @@ export function mountCarousel(section) {
     ringR.setRenderTarget(null); ringR.setClearColor(0x000000, 0);
     ringR.autoClear = false; ringR.render(quadScene, quadCam); ringR.autoClear = true;
   }
-  const fcard = new THREE.Mesh(geo, mkMat(0)); fscene.add(fcard); fcard.visible = false;
+  const fcard = new THREE.Mesh(geo, mkMat(0, { value: 0 })); fscene.add(fcard); fcard.visible = false;
   fcard.material.uniforms.uNear.value = 100; fcard.material.uniforms.uFar.value = 101;
 
   let SW = 1, SH = 1, dist = 10.2;
+  // a new resolution while off screen: applied once it's back (all 3D canvases at once was a hitch)
+  let staleQ = false;
+  const requality = () => { staleQ = false; ringR.setPixelRatio(pixelRatio()); focusR.setPixelRatio(pixelRatio()); size(); wake(); };
+  onQuality(() => { if (visible) requality(); else staleQ = true; });
   function size() {
     const r = stage.getBoundingClientRect(); SW = Math.max(1, r.width); SH = Math.max(1, r.height);
     ringR.setSize(SW, SH, false); focusR.setSize(SW, SH, false);
@@ -360,20 +400,23 @@ export function mountCarousel(section) {
   });
 
   /* ── the frame ── */
-  let raf = 0, last = 0, visible = false, ready = false;
-  function wake() { if (!raf && visible && ready) { last = performance.now(); raf = requestAnimationFrame(tick); } }
-  function tick(now) {
+  let raf = 0, last = 0, visible = false, ready = false, drawnAt = -1e9, lastTop = NaN, lcx = 0, lcy = 0, lastE = 0;
+  // rects measured in the shared read pass, before any module writes styles this frame
+  const job = { read: () => ({ tr: track.getBoundingClientRect(), sr: stage.getBoundingClientRect() }), write: (now, m) => tick(now, m) };
+  function wake() { if (!raf && visible && ready) { last = performance.now(); raf = 1; schedule(job); } }
+  function tick(now, m) {
+    if (!visible) { raf = 0; return; }
     const dt = Math.min(.05, (now - last) / 1000); last = now;
     if (!reduced) t += dt;
-    step(dt);
-    raf = visible ? requestAnimationFrame(tick) : 0;
+    step(dt, m);
+    schedule(job);
   }
 
-  function step(dt) {
+  function step(dt, m) {
     const phone = phoneQ.matches;
     fogNow();
     // scroll: arriving and the first SEQ of the pin play the entrance (enter 0 → 1); the rest turns the ring half a turn
-    const tr = track.getBoundingClientRect(), seqPx = SEQ * innerHeight;
+    const tr = m.tr, seqPx = SEQ * innerHeight;
     const goalE = clamp(1 - tr.top / innerHeight) * EN.a + clamp(-tr.top / seqPx) * (1 - EN.a);
     enter = reduced ? 1 : damp(enter, goalE, 7, dt);
     const sp = clamp((-tr.top - seqPx) / Math.max(1, tr.height - innerHeight - seqPx));
@@ -435,22 +478,45 @@ export function mountCarousel(section) {
     scene.updateMatrixWorld();
     // hover
     if (pointerIn && !open && !(drag && drag.moved > 6) && enter > .98) {
-      const r = stage.getBoundingClientRect(), p = pick(r.left + (px + 1) / 2 * r.width, r.top + (1 - py) / 2 * r.height);
+      const r = m.sr, p = pick(r.left + (px + 1) / 2 * r.width, r.top + (1 - py) / 2 * r.height);
       hover = p ? p.i : -1; light = p ? { x: p.uv.x, y: 1 - p.uv.y } : null;
     } else if (!pointerIn || open) { hover = -1; light = null; }
-    for (let i = 0; i < N; i++) HV[i] = damp(HV[i], i === hover ? 1 : 0, 9, dt);
+    let hvMove = 0;   // how far the hover lift moved this frame (a card held under a still cursor is drawn with the rest)
+    for (let i = 0; i < N; i++) { const h = damp(HV[i], i === hover ? 1 : 0, 9, dt); hvMove = Math.max(hvMove, Math.abs(h - HV[i])); HV[i] = h; }
     stage.classList.toggle('is-over', hover >= 0);
     const fk = front % CARDS.length;
     if (fk !== frontK) { frontK = fk; stage.style.setProperty('--glow', CARDS[fk].c); }
 
-    // the art lives: half the cards each frame (≈30 fps each); while a card is open, the blurred ring barely needs it
+    // the art lives at 30 fps, on a 60 Hz clock: each card every second tick, half of them on each (a 120 Hz screen doesn't
+    // draw it twice as often); while a card is open, the blurred ring barely needs it: every 16th tick.
+    // Only cards on screen: on a phone the ring is wider than the stage and one or two of the eight show; a card is
+    // drawn afresh the frame it comes into view
     frame++;
-    const hk = hover >= 0 ? hover % CARDS.length : -1;
-    ART.forEach((a, k) => {
-      const due = open && focusT > .98 ? frame % 16 === k * 2 : (frame + k) % 2 === 0 || k === hk;
-      if (!due && frame > 1) return;
-      a.draw(t + k * 1.7, k === hk ? light : null); TEX[k].needsUpdate = true;
-    });
+    const slot = Math.floor(t * 60), every = open && focusT > .98 ? 16 : 2;
+    const hk = hover >= 0 ? hover % CARDS.length : -1, sr = m.sr;
+    const x0 = Math.max(0, sr.left) - 32, x1 = Math.min(innerWidth, sr.right) + 32, y0 = Math.max(0, sr.top) - 32, y1 = Math.min(innerHeight, sr.bottom) + 32;   // 32: the open card's blur
+    SEEN.fill(false);
+    for (const c of cards) {
+      if (!c.visible) continue;
+      cv3.setFromMatrixPosition(c.matrixWorld);
+      const d = cv3.distanceTo(camera.position), rpx = Math.hypot(W, H) / 2 * c.scale.x / (d * TAN) * sr.height / 2;   // the card's bounding circle, in px
+      cv3.project(camera);
+      const sx = sr.left + (cv3.x + 1) / 2 * sr.width, sy = sr.top + (1 - cv3.y) / 2 * sr.height;
+      if (cv3.z > 1 || (sx + rpx > x0 && sx - rpx < x1 && sy + rpx > y0 && sy - rpx < y1)) SEEN[c.userData.i % CARDS.length] = true;   // z > 1: behind the camera, keep it
+    }
+    // and never more than half the cards on screen in one frame (a slow phone falls behind the rota: the most overdue go first)
+    const go = ART.map((_, k) => k).filter(k => frame <= 1 || SEEN[k] && (slot >= NEXT[k] || k === hk || !WAS[k]))
+      .sort((a, b) => (b === hk) - (a === hk) || WAS[a] - WAS[b] || NEXT[a] - NEXT[b]);
+    if (frame > 1) go.length = Math.min(go.length, Math.max(1, Math.ceil(SEEN.filter(Boolean).length / 2), (hk >= 0) + 1));
+    const jobs = [];
+    for (const k of go) {
+      if (artW && BUSY[k]) continue;   // the worker is still drawing it: due again next frame
+      NEXT[k] = Math.max(NEXT[k] + every, slot + 1);   // keeps its place in the rota
+      if (artW) { BUSY[k] = true; jobs.push({ k, t: t + k * 1.7, light: k === hk ? light : null }); }
+      else { ART[k].draw(t + k * 1.7, k === hk ? light : null); TEX[k].needsUpdate = true; }
+    }
+    if (jobs.length) artW.postMessage({ jobs });
+    for (let k = 0; k < ART.length; k++) WAS[k] = SEEN[k];
 
     // opening and closing
     const goal = open && !open.closing ? 1 : 0;
@@ -459,8 +525,18 @@ export function mountCarousel(section) {
     ringCv.style.filter = focusK > .001 ? `blur(${(focusK * 9).toFixed(2)}px) saturate(${(1 - focusK * .3).toFixed(3)})` : 'none';
     scrim.style.opacity = focusK.toFixed(3);
     hint.style.opacity = ((1 - focusK) * f).toFixed(3);
-    ringR.render(scene, camera);
-    if (GLOW.value > .01) rays(GLOW.value);
+    // left alone (just the slow drift, the word's shine, the art's own 30 fps) the ring is drawn on the page's 30 Hz grid
+    // (frame.js), on the same frames as everything else under the panel's glass, which then re-filters 30 times a second
+    // instead of every frame. Anything you do (scroll, drag, a fling, the cursor, hover, opening a card), and the entrance
+    // still easing after the scroll, draws every frame; an entrance held part-way (the scroll stopped in it) is left alone.
+    const live = drag || open || focusT > 0 || flip || Math.abs(enter - lastE) > 1e-4 || Math.abs(vel) > .1 || m.tr.top !== lastTop
+      || Math.abs(cpx - lcx) + Math.abs(cpy - lcy) > 1e-4 || hvMove > 1e-4;
+    lastTop = m.tr.top; lcx = cpx; lcy = cpy; lastE = enter;
+    if (live || beat(last) !== beat(drawnAt)) {
+      drawnAt = last;
+      ringR.render(scene, camera);
+      if (GLOW.value > .01) rays(GLOW.value);
+    }
 
     // the card that comes out: from its slot on the ring to the left (phones: the top), facing you
     if (open && focusT > 0) {
@@ -503,11 +579,11 @@ export function mountCarousel(section) {
     xb.style.opacity = dk.toFixed(3); xb.style.scale = (.8 + dk * .2).toFixed(3);
   }
 
-  new IntersectionObserver(([en]) => { visible = en.isIntersecting; if (visible) wake(); else { cancelAnimationFrame(raf); raf = 0; } }, { rootMargin: '200px 0px' }).observe(section);
+  new IntersectionObserver(([en]) => { visible = en.isIntersecting; if (visible) { if (staleQ) requality(); wake(); } else raf = 0; }, { rootMargin: '200px 0px' }).observe(section);
   new ResizeObserver(size).observe(stage);
   phoneQ.addEventListener('change', size);
   addEventListener('scroll', wake, { passive: true });
-  Promise.all([...FONTS.map(f => document.fonts.load(f)), document.fonts.load('700 100px "Humane"'), loadLogos()]).catch(() => {}).then(() => { ready = true; drawWord(); size(); wake(); });
+  Promise.all([...FONTS.map(f => document.fonts.load(f)), document.fonts.load('700 100px "Humane"'), loadLogos()]).catch(() => {}).then(() => { ready = true; drawWord(); size(); wake(); artWorker().catch(() => {}); });
   section.navY = () => track.getBoundingClientRect().top + scrollY + SEQ * innerHeight;   // nav lands on the finished ring
   return { open: k => openCard(slotOf(k)), close };
 }

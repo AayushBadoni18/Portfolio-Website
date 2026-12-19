@@ -8,6 +8,7 @@
    ═════════════════════════════════════════════════════════════ */
 import './hero.css';
 import { liquidGlass } from '../02-navigation/glass.js';
+import { schedule } from '../shared/frame.js';
 
 export const PHOTO = new URL('./assets/photo-no-bg.webp', import.meta.url).href;   // WebP q90 of photo-no-bg.png: 130 KB vs 1.5 MB
 
@@ -62,7 +63,7 @@ function draggable(el, section) {
 export function mountHero(section) {
   section.id = 'hero';
   section.innerHTML = `
-    <img class="hero-photo once-in" src="${PHOTO}" alt="Aayush Badoni" draggable="false">
+    <div class="hero-photo once-in"><img src="${PHOTO}" alt="Aayush Badoni" draggable="false"></div>
     <h1 class="hero-name once-in"><span class="sr-only">${HERO.name}</span><span class="hero-track" aria-hidden="true"></span></h1>
     <div class="hero-about once-in">
       <h2 class="about-label">${HERO.about.label}</h2>
@@ -94,17 +95,22 @@ export function mountHero(section) {
   }
 
   /* ── scroll: direction flips the loop; speed boosts it and makes it lean; the photo drifts slower than the page ── */
-  let dir = 1, vel = 1, lean = 0, sv = 0, lastY = scrollY, lastT = performance.now(), photoY = -1;
-  addEventListener('scroll', () => {
-    const now = performance.now(), d = scrollY - lastY, dts = Math.max(8, now - lastT) / 1000;
+  // scrollY is read in the shared frame's read pass: read in the scroll event it forced a style + layout whenever
+  // another module had already written that frame
+  let dir = 1, vel = 1, lean = 0, sv = 0, lastY = scrollY, lastT = performance.now(), photoY = -1, gone = null;
+  const onScroll = { read: () => scrollY, write(now, y) {
+    const d = y - lastY, dts = Math.max(8, now - lastT) / 1000;
     if (Math.abs(d) > 1) dir = d > 0 ? 1 : -1;
-    sv = sv * 0.6 + (d / dts) * 0.4; lastY = scrollY; lastT = now;
-    cue.classList.toggle('gone', scrollY > 30);
-  }, { passive: true });
+    sv = sv * 0.6 + (d / dts) * 0.4; lastY = y; lastT = now;
+    if ((y > 30) !== gone) { gone = y > 30; cue.classList.toggle('gone', gone); }
+  } };
+  addEventListener('scroll', () => schedule(onScroll), { passive: true });
 
-  let raf = 0, last = performance.now();
+  let on = false, last = performance.now();
   const S = HERO.scroll;
-  const tick = now => {
+  const job = { read: () => scrollY, write: (now, y) => tick(now, y) };
+  const tick = (now, y) => {
+    if (!on) return;
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     sv *= Math.exp(-dt * 5);
     const boost = Math.min(S.boost, Math.abs(sv) / 350);
@@ -113,13 +119,13 @@ export function mountHero(section) {
     if (!reduced) x += vel * (unitW / HERO.loopSeconds) * dt;
     x = ((x % half) + half) % half;
     track.style.transform = `translate3d(${(x - half).toFixed(1)}px,0,0) skewX(${reduced ? 0 : lean.toFixed(2)}deg)`;
-    const py = reduced || phone.matches ? 0 : Math.round(Math.max(0, scrollY) * S.parallax);
+    const py = reduced || phone.matches ? 0 : Math.round(Math.max(0, y) * S.parallax);
     if (py !== photoY) { photoY = py; photo.style.transform = `translateX(-50%) translate3d(0,${py}px,0)`; }   // only when it moves
-    raf = requestAnimationFrame(tick);
+    schedule(job);
   };
   new IntersectionObserver(([en]) => {
-    cancelAnimationFrame(raf);
-    if (en.isIntersecting) { last = performance.now(); raf = requestAnimationFrame(tick); }
+    on = en.isIntersecting;
+    if (on) { last = performance.now(); schedule(job); }   // already queued: still runs once
   }).observe(section);
 
   let rt = 0;

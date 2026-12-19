@@ -6,11 +6,17 @@
      playHeading(head, { eyebrow, from, to })  p = 0 when the heading's top is `from` down the screen, 1 at `to`
    ═════════════════════════════════════════════════════════════ */
 import './heading.css';
+import { schedule } from '../shared/frame.js';
+import { steppedKeyframes, EASE } from '../shared/stepped.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const easeOut = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
 const GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/#*+<>';
+
+// the glow and the stars sit just behind the glass panel: stepped, so the glass isn't filtered again every frame (see stepped.js)
+steppedKeyframes('sec-breathe', 6, [[0, 1], [0.5, 0.55, EASE.easeInOut], [1, 1, EASE.easeInOut]], v => `opacity:${v}`);
+steppedKeyframes('sec-twinkle', 3.2, [[0, 0], [0.45, 0.9, EASE.easeInOut], [0.55, 0.9], [1, 0, EASE.easeInOut]], v => `opacity:${v}`);
 
 export function sectionHeading({ eyebrow, title, sub }, cls = '') {
   const letters = title.split(' ').map((w, wi, all) =>
@@ -40,25 +46,31 @@ export function playHeading(head, { eyebrow, from = 0.8, to = 0.3 } = {}) {
       c.style.opacity = l.toFixed(3);
       c.style.transform = l >= 1 ? 'none' : `translateY(${((1 - l) * 0.42).toFixed(3)}em) scale(${(0.96 + 0.04 * l).toFixed(3)})`;
       c.style.filter = l >= 1 ? 'none' : `blur(${((1 - l) * 14).toFixed(1)}px)`;
+      // formed: drop its own layer, so it's drawn afresh at full size (a will-change layer keeps the raster from the
+      // scale it was first drawn at: 0.96 = a slightly soft big heading on high-DPI screens)
+      c.style.willChange = l >= 1 ? 'auto' : '';
     });
     title.style.setProperty('--sweep', smooth(0.74, 1, p).toFixed(3));
     head.style.setProperty('--hp', p.toFixed(3));
     head.classList.toggle('in', p >= 0.98);   // twinkles + glow breathing once it's fully formed
   }
-  // follow the scroll with a little easing, so it glides rather than steps
-  let hp = -1, raf = 0, last = 0;
-  function tick(now) {
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    const target = scrub();
-    // already settled here (off screen, or not moving): no repaint. Every heading wakes on every scroll, and repainting
-    // ~20 letters' styles forced the next heading's measure to re-run layout, several times a frame
-    if (target === hp) { raf = 0; return; }
-    hp = hp < 0 || reduced ? target : hp + (target - hp) * (1 - Math.exp(-12 * dt));
-    if (Math.abs(target - hp) < 0.001) hp = target;
-    paint(hp);
-    raf = hp === target ? 0 : requestAnimationFrame(tick);
-  }
-  const wake = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); } };
+  // follow the scroll with a little easing, so it glides rather than steps. Measured in the shared frame's read pass
+  // (shared/frame.js), painted in its write pass: every heading wakes on every scroll, and a measure after another
+  // heading's paint used to force a fresh layout, several times a frame
+  let hp = -1, queued = false, last = 0;
+  const job = {
+    read: scrub,
+    write(now, target) {
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      queued = false;
+      if (target === hp) return;   // already settled here (off screen, or not moving): no repaint
+      hp = hp < 0 || reduced ? target : hp + (target - hp) * (1 - Math.exp(-12 * dt));
+      if (Math.abs(target - hp) < 0.001) hp = target;
+      paint(hp);
+      if (hp !== target) { queued = true; schedule(job); }
+    },
+  };
+  const wake = () => { if (!queued) { queued = true; last = performance.now(); schedule(job); } };
   addEventListener('scroll', wake, { passive: true }); addEventListener('resize', wake);
   wake();
   return { wake };

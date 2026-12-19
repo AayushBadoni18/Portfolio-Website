@@ -7,6 +7,7 @@
 import './offclock.css';
 import { sectionHeading, playHeading } from '../02-navigation/heading.js';
 import { OFF, HOBBIES } from './hobbies.js';
+import { schedule } from '../shared/frame.js';
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const ln = (d, cls = '') => `<path class="ln ${cls}" pathLength="1" d="${d}"/>`;
@@ -60,20 +61,24 @@ export function mountOffClock(section) {
   // scroll: each card's --in follows how far up the screen it is, eased; --draw trails it
   const cards = [...section.querySelectorAll('.oc-card')].map((el, i) => ({ el, i, p: reduced ? 1 : 0 }));
   let raf = 0, last = 0;
-  function tick(now) {
+  // every card measured first (shared read pass), then all of them styled: no layout between one card's write and the next one's read
+  const job = { read: () => cards.map(c => c.el.getBoundingClientRect().top), write: (now, tops) => tick(now, tops) };
+  function tick(now, tops) {
     const dt = Math.min(.05, (now - last) / 1000); last = now; let moving = false;
     for (const c of cards) {
-      const r = c.el.getBoundingClientRect();
-      const goal = reduced ? 1 : clamp((innerHeight * 1.02 - r.top) / (innerHeight * .38) - (c.i % 3) * .1);
+      const goal = reduced ? 1 : clamp((innerHeight * 1.02 - tops[c.i]) / (innerHeight * .38) - (c.i % 3) * .1);
       c.p += (goal - c.p) * (1 - Math.exp(-7 * dt));
       if (Math.abs(goal - c.p) < .001) c.p = goal; else moving = true;
-      c.el.style.setProperty('--in', c.p.toFixed(3));
+      const s = c.p.toFixed(3);
+      if (s === c.s) continue;   // settled: no style writes (each one restyles the card)
+      c.s = s;
+      c.el.style.setProperty('--in', s);
       c.el.style.setProperty('--draw', clamp((c.p - .25) / .75).toFixed(3));
       c.el.style.filter = c.p < .999 ? `blur(${((1 - c.p) * 8).toFixed(1)}px)` : 'none';   // any filter here would cut the card's frost off from the page
     }
-    raf = moving ? requestAnimationFrame(tick) : 0;
+    if (moving) schedule(job); else raf = 0;
   }
-  const wake = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); } };
+  const wake = () => { if (!raf) { last = performance.now(); raf = 1; schedule(job); } };
   addEventListener('scroll', wake, { passive: true }); addEventListener('resize', wake);
   wake();
 }

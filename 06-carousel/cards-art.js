@@ -32,6 +32,8 @@ export const CARDS = [
 
 /* ── helpers ── */
 const TAU = Math.PI * 2;
+// a canvas here, an OffscreenCanvas in the worker that draws the ring's cards (cards.worker.js)
+const canvasOf = (w, h) => typeof document === 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
 const rnd = s => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
 const rr = (c, x, y, w, h, r) => { c.beginPath(); c.roundRect(x, y, w, h, r); };
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
@@ -334,7 +336,7 @@ function skyline(c, t, k) {
     c.beginPath(); c.moveTo(-4, 0); c.lineTo(4, 0); c.lineTo(60, -460); c.lineTo(-60, -460); c.fill(); c.restore();
   }
   // the city goes on its own canvas, so the water can copy it without redrawing it
-  const S = c.getTransform().a, Q = ((k._city ||= {})[S] ||= { cv: Object.assign(document.createElement('canvas'), { width: CW * S, height: ground * S }) }), C = Q.cv;
+  const S = c.getTransform().a, Q = ((k._city ||= {})[S] ||= { cv: canvasOf(CW * S, ground * S) }), C = Q.cv;
   const main = c, tick = Math.floor(t * 8), fresh = Q.tick !== tick;   // windows flicker slowly: redraw the city 8× a second, not every frame
   Q.tick = tick; c = C.getContext('2d'); c.setTransform(S, 0, 0, S, 0, 0); if (fresh) c.clearRect(0, 0, CW, ground);
   const city = () => {
@@ -506,8 +508,7 @@ function glass(c, t, k, L) {
 
 // scale: pixels per card unit (the ring uses a smaller copy; the card you open uses the full one)
 export function makeCard(k, i, n = CARDS.length, scale = SCALE) {
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(CW * scale); canvas.height = Math.round(CH * scale);
+  const canvas = canvasOf(Math.round(CW * scale), Math.round(CH * scale));
   const c = canvas.getContext('2d');
   return { canvas, k, draw(t, light = null) {
     c.setTransform(scale, 0, 0, scale, 0, 0); c.clearRect(0, 0, CW, CH);

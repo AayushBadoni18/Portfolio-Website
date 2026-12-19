@@ -16,10 +16,11 @@
 
 /* matte middle: a soft milky layer inside the rim, with a faint step where the glass ends.
    Its tint follows --dark (zones.js, eased from the scroll), so it turns smoky in step with the page instead of
-   snapping when html.is-dark flips (gradients can't transition). zones.js sets --dark right on each element that reads
-   it; it doesn't inherit, so easing it never restyles what's inside them. */
+   snapping when html.is-dark flips (gradients can't transition). zones.js sets --dark on each glass element (this layer
+   takes it from there) and profile card near the screen; it doesn't inherit, so easing it never restyles what's inside. */
 @property --dark { syntax: '*'; inherits: false; }
 .lg::before {
+  --dark: inherit;
   content: ""; position: absolute; inset: var(--lg-rim); border-radius: inherit; pointer-events: none; z-index: -1;
   background: linear-gradient(180deg,
     color-mix(in srgb, rgba(255, 255, 255, .62), rgba(30, 35, 56, .72) calc(var(--dark, 0) * 100%)),

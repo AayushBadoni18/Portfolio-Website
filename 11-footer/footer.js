@@ -5,6 +5,39 @@
 import './footer.css';
 import '../02-navigation/glass.css';
 import { liquidGlass } from '../02-navigation/glass.js';
+import { steppedKeyframes, EASE, bezier, HZ } from '../shared/stepped.js';
+import { beat } from '../shared/frame.js';
+
+// the flame's glow, stepped (shared/stepped.js): a filter redraws the text each time it changes
+steppedKeyframes('ft-ember', 3.2, [[0, [9, 140, 50, .4]], [.45, [15, 150, 60, .62], EASE.easeInOut], [.6, [11, 130, 45, .5], EASE.easeInOut], [1, [9, 140, 50, .4], EASE.easeInOut]],
+  ([b, r, g, bl, a]) => `filter:drop-shadow(0 0 ${b}px rgba(${r}, ${g}, ${bl}, ${a}))`);
+
+// each word of the quote surfacing (footer.css .ft-w), stepped the same way: in a few seconds of the quote most of its
+// words are mid-way at once, and a blur and a glow on each, every frame, held a phone under 55 fps. Same curves as the
+// transitions they replace: opacity and blur 1.6 s ease, the rise 2 s cubic-bezier(.16, 1, .3, 1), the warm glow 2.6 s
+// ease-out to its peak at 30% and back. At the end each is none (no filter left on the words). The glow is the text-shadow's two
+// layers as drop-shadows in the filter, ahead of the blur (which blurred the shadow with the text): a text-shadow that
+// changes lays the line out again and repaints it, a filter only re-runs on what's already painted
+const rise = bezier(.16, 1, .3, 1);
+steppedKeyframes('ft-word', 2.6, [[0, 0], [1, 2.6, EASE.linear]], t => {
+  const f = EASE.ease(Math.min(1, t / 1.6)), y = 1 - rise(Math.min(1, t / 2)), p = t / 2.6;
+  const g = p < .3 ? EASE.easeOut(p / .3) : 1 - EASE.easeOut((p - .3) / .7), r = v => +v.toFixed(3);
+  const glow = g > 0 ? `drop-shadow(0 0 ${r(2 * g)}px rgba(255, 236, 200, ${r(.6 * g)})) drop-shadow(0 0 ${r(22 * g)}px rgba(255, 214, 150, ${r(.75 * g)}))` : '';
+  const fx = [glow, f < 1 ? `blur(${r(10 * (1 - f))}px)` : ''].filter(Boolean).join(' ') || 'none';
+  return `opacity:${r(f)};transform:${y > 0 ? `translateY(${r(.35 * y)}em)` : 'none'};filter:${fx}`;
+});
+
+// then who said it, "Still building mine." and the flame under the links: stepped too (same curves as their old transitions)
+const r3 = v => +v.toFixed(3);
+steppedKeyframes('ft-cite', 1.4, [[0, 0], [1, 1]], f => `opacity:${r3(f)}`);
+steppedKeyframes('ft-mine', 1.6, [[0, 0], [1, 1.6, EASE.linear]], t => {
+  const f = EASE.ease(Math.min(1, t / 1.4)), y = 1 - rise(t / 1.6);
+  return `opacity:${r3(f)};transform:${y > 0 ? `translateY(${r3(10 * y)}px)` : 'none'};filter:${f < 1 ? `blur(${r3(6 * (1 - f))}px)` : 'none'}`;
+});
+steppedKeyframes('ft-motto', 1.8, [[0, 0], [1, 1.8, EASE.linear]], t => {
+  const f = EASE.ease(Math.min(1, t / 1.6)), y = 1 - rise(t / 1.8);
+  return `opacity:${r3(f)};transform:${y > 0 ? `translateY(${r3(8 * y)}px)` : 'none'}`;
+});
 
 const ART = new URL('./rocket.webp', import.meta.url).href;
 
@@ -42,12 +75,12 @@ export function mountFooter(section) {
 
   let at = PACE.start;
   const words = FOOT.quote.split(' ').map((w, i, all) => {
-    const html = `<span class="ft-w" style="--i:${i};--d:${at}ms">${w}</span>`;
+    const html = `<span class="ft-w" style="--i:${i};--d:${(Math.round(at * HZ / 1000) * 1000 / HZ).toFixed(3)}ms">${w}</span>`;
     at += PACE.word + (/[.…]$/.test(w) && i < all.length - 1 ? PACE.breath : 0);
     return html;
   });
   section.style.setProperty('--n', words.length);
-  section.style.setProperty('--end', `${at}ms`);   // when the last word has started: the rest follows it
+  section.style.setProperty('--end', `${(Math.round(at * HZ / 1000) * 1000 / HZ).toFixed(3)}ms`);   // when the last word has started: the rest follows it (on the 30 Hz grid)
   section.innerHTML = `
     <div class="ft-art" aria-hidden="true"><canvas></canvas></div>
     <div class="ft-in">
@@ -124,13 +157,18 @@ function pixelArt(cv, src, reduced) {
     blit(all[n], 1); blit(all[n + 1], f * f * (3 - 2 * f));
     return false;
   }
+  // drawn once a beat of the page's 30 Hz grid (frame.js), with everything else: the blocks and crossfades look the same,
+  // and the glass buttons over its corner aren't re-filtered on the frames in between
+  let drawn = -1;
   function tick(now) {
     if (!t0) t0 = now;
+    if (beat(now) === drawn) { raf = requestAnimationFrame(tick); return; }
+    drawn = beat(now);
     raf = paint(now - t0) ? 0 : requestAnimationFrame(tick);
   }
   function play() {
     if (state !== 'idle') return;
-    const go = () => { size(); prep(); if (reduced) { state = 'done'; paint(Infinity); return; } state = 'playing'; t0 = 0; raf = requestAnimationFrame(tick); };
+    const go = () => { size(); prep(); if (reduced) { state = 'done'; paint(Infinity); return; } state = 'playing'; t0 = 0; drawn = -1; raf = requestAnimationFrame(tick); };
     img.complete && img.naturalWidth ? go() : img.addEventListener('load', go, { once: true });
   }
   function reset() { cancelAnimationFrame(raf); raf = 0; state = 'idle'; if (W) c.clearRect(0, 0, W, H); }

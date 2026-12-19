@@ -105,7 +105,13 @@ function glass(c, t, a, L) {
    focus lines flicker round it, two strokes of paint get swept on behind and splats pop; the drawing itself
    is sketched in graphite with the pencil riding the edge, then the colour washes in ── */
 const IMG = {};
-const img = src => IMG[src] ||= Object.assign(new Image(), { src, decoding: 'async' });
+// in scenes.worker.js there's no Image: the file comes in as an ImageBitmap that stands in for it once it's decoded
+const bitmap = src => {
+  fetch(src).then(r => r.blob()).then(createImageBitmap)
+    .then(b => { IMG[src] = Object.assign(b, { complete: true, naturalWidth: b.width, naturalHeight: b.height }); }, () => {});
+  return { complete: false, naturalWidth: 0, naturalHeight: 0 };
+};
+const img = src => IMG[src] ||= typeof Image === 'undefined' ? bitmap(src) : Object.assign(new Image(), { src, decoding: 'async' });
 function pencil(c, x, y, a, t) {
   c.save(); c.translate(x + Math.sin(t * 40) * .6, y + Math.cos(t * 33) * .5); c.rotate(-.75);
   c.shadowColor = 'rgba(0,0,0,.4)'; c.shadowBlur = 12; c.shadowOffsetY = 10;
@@ -327,18 +333,56 @@ function hacking(c, t, a) {
 
 const SCENES = { pencil: drawing, book: reading, gears: making, mic: speaking, flag: hacking };
 
+// one frame of a card: its scene, the glass over it (s: canvas px per drawing unit). Here or in scenes.worker.js.
+export const FONTS = [`600 16px "Fraunces"`, `600 10px "Geist Mono"`];
+export function paint(c, s, art, accent, t, light) {
+  c.setTransform(s, 0, 0, s, 0, 0); c.clearRect(0, 0, SW, SH);
+  c.save(); c.beginPath(); c.roundRect(0, 0, SW, SH, RAD); c.clip();
+  c.save(); SCENES[art](c, t, accent); c.restore();
+  glass(c, t, accent, light);
+  c.restore();
+}
+
+// The scenes are drawn by a worker, onto canvases handed over to it (transferControlToOffscreen): on a phone they were
+// the biggest piece of main-thread work left on the page. The video card stays here (a worker has no <video>), and so
+// does everything where the worker can't: no OffscreenCanvas, or the fonts won't load there (it says ready: false).
+let W, ids = 0;
+const SWAP = new Set();   // each remote scene's way back to drawing here, onto a fresh canvas
+function worker() {
+  if (W !== undefined) return W;
+  const href = document.querySelector('link[href*="fonts.googleapis.com/css2"]')?.href;
+  if (!href || !HTMLCanvasElement.prototype.transferControlToOffscreen) return W = null;
+  W = new Worker(new URL('./scenes.worker.js', import.meta.url), { type: 'module' });
+  const fail = () => { W?.terminate(); W = null; SWAP.forEach(f => f()); SWAP.clear(); };
+  W.onmessage = ({ data }) => { if (!data.ready) fail(); };
+  W.onerror = fail;
+  W.postMessage({ init: { href } });
+  return W;
+}
+
 // k: how many CSS px one drawing unit takes on screen (the card's width / SW), so a big card stays sharp
 export function makeScene(art, accent, k = 1) {
-  const canvas = document.createElement('canvas'), c = canvas.getContext('2d');
-  let s = 1, lastT = 3.6;
+  const id = ++ids, scene = { canvas: document.createElement('canvas') };
+  let s = 1, K = k, lastT = 3.6, lastL = null, c = null, w = art !== 'gears' && worker();
   const draw = (t, light = null) => {
-    lastT = t; c.setTransform(s, 0, 0, s, 0, 0); c.clearRect(0, 0, SW, SH);
-    c.save(); c.beginPath(); c.roundRect(0, 0, SW, SH, RAD); c.clip();
-    c.save(); SCENES[art](c, t, accent); c.restore();
-    glass(c, t, accent, light);
-    c.restore();
+    lastT = t; lastL = light;
+    if (c) paint(c, s, art, accent, t, light);
+    else w.postMessage({ draw: { id, t, light: light && { u: light.u, v: light.v, on: light.on } } });
   };
-  const size = k => { s = Math.min(2, devicePixelRatio || 1) * k; canvas.width = Math.round(SW * s); canvas.height = Math.round(SH * s); draw(lastT); };
+  const size = k => {
+    K = k; s = Math.min(2, devicePixelRatio || 1) * k;
+    const width = Math.round(SW * s), height = Math.round(SH * s);
+    if (c) { scene.canvas.width = width; scene.canvas.height = height; } else w.postMessage({ size: { id, s, width, height } });
+    draw(lastT, lastL);
+  };
+  if (w) {
+    const off = scene.canvas.transferControlToOffscreen();
+    w.postMessage({ add: { id, canvas: off, art, accent } }, [off]);
+    SWAP.add(() => {
+      const fresh = document.createElement('canvas');
+      scene.canvas.replaceWith(fresh); scene.canvas = fresh; c = fresh.getContext('2d'); size(K);
+    });
+  } else c = scene.canvas.getContext('2d');
   size(k);
-  return { canvas, draw, size };
+  return Object.assign(scene, { draw, size });
 }

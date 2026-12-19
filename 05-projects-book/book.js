@@ -18,6 +18,8 @@ import { openReel } from './reel.js';
 import { sectionHeading, playHeading } from '../02-navigation/heading.js';
 import { BOOK, CHAPTERS, SPREADS, GITHUB } from './projects.js';
 import { buildPages, PAGE } from './pages.js';
+import { schedule, beat } from '../shared/frame.js';
+import { pixelRatio, onQuality } from '../shared/quality.js';
 
 /* world units: a board is W × H (square), hinged at x = 0; right-hand boards run 0…W, the book faces +z */
 const W = 3.2, H = 3.2, RAD = 0.26, T = 0.05, GAP = 0.003;   // size, corner radius, board thickness, gap between boards
@@ -149,7 +151,7 @@ export function mountBook(section, { keyboard } = {}) {
     track.style.height = `${Math.round(innerHeight + (states.length - 1 + 0.6) * stepPx)}px`;
   }
   layout();
-  const stateAt = () => clamp(Math.floor(-track.getBoundingClientRect().top / stepPx + 0.6), 0, states.length - 1);
+  const stateAt = (top = track.getBoundingClientRect().top) => clamp(Math.floor(-top / stepPx + 0.6), 0, states.length - 1);
   function goTo(spread) {
     spread = clamp(spread, 0, last);
     const k = Math.max(0, states.findIndex(s => s.spread === spread));
@@ -161,6 +163,7 @@ export function mountBook(section, { keyboard } = {}) {
 
   /* ── three ── */
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;   // production: no blocking compile-log query on a shader's first use
   renderer.setClearColor(0x000000, 0);
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;   // the pages are drawn in sRGB already: pass them straight through
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(24, 1, 0.1, 100);
@@ -195,7 +198,7 @@ export function mountBook(section, { keyboard } = {}) {
     if (sky) on ? sky.start() : sky.stop();
   }
   function drawLiveLayer(now) {
-    if (now - liveAt < 33) return;   // ~30 fps is plenty for these
+    if (beat(now) === beat(liveAt)) return;   // ~30 fps is plenty for these: once a beat of the shared 30 Hz grid
     liveAt = now;
     const id = SPREADS[liveSpread].id, t = now / 1000, LW = liveCv.width, LH = liveCv.height;
     if (liveSpread === 0) { lctx.setTransform(LW / LH, 0, 0, 1, 0, 0); drawLive(id, lctx, LH, LH, t); }   // the square cover, drawn across the whole canvas
@@ -249,6 +252,7 @@ export function mountBook(section, { keyboard } = {}) {
     // upload the textures a few at a time, so the first page turn doesn't stutter
     let ti = 0; const up = () => { for (let n = 0; n < 4 && ti < textures.length; n++) renderer.initTexture(textures[ti++]); if (ti < textures.length) (window.requestIdleCallback || (f => setTimeout(f, 30)))(up); };
     up();
+    renderer.compileAsync(scene, camera).catch(() => {});   // shaders compiled in the background, not on the first frame it's seen
     resize(); wake();
   });
 
@@ -271,7 +275,7 @@ export function mountBook(section, { keyboard } = {}) {
   }
   const lv = new THREE.Vector3();
   function placeLinks(spread, show) {
-    const sr = stage.getBoundingClientRect();
+    const sr = { width: sw, height: sh };   // the stage's size, kept by resize(): no layout read mid-frame
     for (const k of links) {
       const on = show && k.sideOf.spread === spread;
       k.el.classList.toggle('on', on); k.el.tabIndex = on ? 0 : -1;
@@ -298,8 +302,8 @@ export function mountBook(section, { keyboard } = {}) {
     if (!w || !h) return;
     const wasPhone = phone; layout();
     if (wasPhone !== phone) pos = Math.min(pos, last);
-    sw = w; sh = h;
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.setSize(w, h, false);
+    sw = w; sh = h; staleQ = false;
+    renderer.setPixelRatio(pixelRatio()); renderer.setSize(w, h, false);
     camera.aspect = w / h;
     sizeMatrix();
     wake();
@@ -383,19 +387,20 @@ export function mountBook(section, { keyboard } = {}) {
   }
 
   /* ── loop: renders only while something moves, and only on screen ── */
-  let raf = 0, lastT = performance.now(), visible = false, arr = -1, pan = 0, shownSpread = -1, pressedSpread = -1, lastPx = 0, lastPy = 0;
-  function wake() { if (visible && !raf) { lastT = performance.now(); raf = requestAnimationFrame(frame); } }
-  function frame(now) {
+  let raf = 0, lastT = performance.now(), visible = false, dirty = true, drawnAt = -1e9, arr = -1, pan = 0, shownSpread = -1, pressedSpread = -1, lastPx = 0, lastPy = 0;
+  const job = { read: () => track.getBoundingClientRect(), write: (now, tr) => frame(now, tr) };   // shared frame: measure first, then draw
+  function wake() { dirty = true; if (visible && !raf) { lastT = performance.now(); raf = 1; schedule(job); } }
+  function frame(now, tr) {
     raf = 0;
+    if (!visible) return;   // queued before it left the screen
     const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
     let moving = false;
-    const tr = track.getBoundingClientRect();
     // arrival: the closed book rises and settles as the pin arrives
     const arrT = reduced ? 1 : clamp((innerHeight - tr.top) / innerHeight, 0, 1);
     arr = arr < 0 ? arrT : arr + (arrT - arr) * (1 - Math.exp(-9 * dt));
     if (Math.abs(arrT - arr) > 0.0005) moving = true; else arr = arrT;
     // which spread the scroll asks for; pos (in spreads) runs toward it, turning boards on the way
-    const st = states[stateAt()] || states[0], target = st.spread;
+    const st = states[stateAt(tr.top)] || states[0], target = st.spread;
     const d = target - pos;
     if (reduced) pos = target;
     else if (Math.abs(d) > 0.0005) {
@@ -412,6 +417,10 @@ export function mountBook(section, { keyboard } = {}) {
     if (Math.abs(wantX - tiltX) + Math.abs(wantY - tiltY) > 0.0004) moving = true;
     shared.uPar.value.set(tiltY * 8, -tiltX * 8);
     if (!reduced) shared.uTime.value = now / 1000;
+    // drawn every frame while it really moves (arriving, a page turning, the pan, the tilt) or something asked (wake: a resize,
+    // the cursor, a click); otherwise only the art's own drift is left, drawn once a beat of the 30 Hz grid like the rest
+    // under the panel's glass, which then re-filters 30 times a second instead of every frame
+    const draw = moving || dirty || (!reduced && beat(now) !== beat(drawnAt));
 
     if (built) {
       const e = easeOut(arr), open = smooth(clamp(pos, 0, 1)), closed = 1 - open;
@@ -443,11 +452,11 @@ export function mountBook(section, { keyboard } = {}) {
       const ls = Math.round(pos);
       if (ls !== liveSpread) setLive(ls);
       skyRun(visible && !reduced && SPREADS[ls].id === 'portfolio');
-      if (!reduced) drawLiveLayer(now);
+      if (!reduced && draw) drawLiveLayer(now);
       fitCamera(pan * W / 2, open);
       book.updateMatrixWorld();
       shared.uToBook.value.copy(book.matrixWorld).invert();
-      renderer.render(scene, camera);
+      if (draw) { renderer.render(scene, camera); drawnAt = now; dirty = false; }
       // links: only on the open spread, once it has settled
       const settled = rest && Math.abs(d) < 0.001 && Math.abs(pan - wantPan) < 0.01 && arr > 0.98;
       placeLinks(Math.round(pos), settled && Math.round(pos) > 0);
@@ -471,10 +480,12 @@ export function mountBook(section, { keyboard } = {}) {
     }
     const pressFor = arr > 0.95 && pos > 0.6 ? sp : 0;   // the keyboard types the open chapter's stack
     if (pressFor !== pressedSpread) { pressedSpread = pressFor; keyboard?.press(SPREADS[pressFor].keys); }
-    if (visible && moving) raf = requestAnimationFrame(frame);
+    if (visible && moving && !raf) { raf = 1; schedule(job); }
   }
-  new IntersectionObserver(([en]) => { visible = en.isIntersecting; if (visible) wake(); else { cancelAnimationFrame(raf); raf = 0; skyRun(false); } }, { threshold: 0 }).observe(section);
+  new IntersectionObserver(([en]) => { visible = en.isIntersecting; if (visible) { if (staleQ) resize(); wake(); } else { raf = 0; skyRun(false); } }, { threshold: 0 }).observe(section);
   new ResizeObserver(resize).observe(stage);
+  let staleQ = false;   // a new resolution while off screen: applied once it's back (all 3D canvases at once was a hitch)
+  onQuality(() => { staleQ = !visible; if (visible) resize(); });
   addEventListener('resize', () => { layout(); wake(); });
   addEventListener('scroll', wake, { passive: true });
   resize();

@@ -49,5 +49,27 @@ export function hrCoin(b, i) {
   return coin(src, `${b.track} · ${b.stars}★ ${b.level[0].toUpperCase()}${b.level.slice(1)}`, i, 'hr-coin');
 }
 
+/* the rim layers are one flat colour (bento.css: filter on img.rim). As a CSS filter that was a GPU pass per layer, every
+   frame: 16 layers a coin. So once a badge has loaded, the colour is baked into a copy of its image (same filter, run once
+   on a canvas) and the rims show that copy with the filter off: the same pixels. If the image can't be read, the filter stays */
+const RIM = 'brightness(0) invert(.46) sepia(.3)', baked = new Map();
+const bake = src => {
+  if (!baked.has(src)) baked.set(src, (async () => {
+    const im = new Image(); im.crossOrigin = 'anonymous'; im.src = src; await im.decode();
+    // a photo badge keeps its own pixels (resampled, its edge would soften); the SVG one is drawn big enough to stay crisp
+    const k = src.startsWith('blob:') ? 256 / Math.max(im.naturalWidth, im.naturalHeight) : 1;
+    const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+    const x = c.getContext('2d'); x.filter = RIM; x.drawImage(im, 0, 0, c.width, c.height);
+    const url = URL.createObjectURL(await new Promise((ok, no) => c.toBlob(b => (b ? ok(b) : no()))));
+    const pre = new Image(); pre.src = url; await pre.decode();   // decoded first, so the swap below is instant
+    return url;
+  })());
+  return baked.get(src);
+};
+export const bakeRims = root => root.querySelectorAll('.coin-spin').forEach(sp => {
+  const face = sp.querySelector('img:not(.rim):not(.back)');
+  if (face && !sp.querySelector('img.rim.baked')) bake(face.src).then(url => sp.querySelectorAll('img.rim').forEach(r => { r.src = url; r.classList.add('baked'); })).catch(() => {});
+});
+
 /** every coin on one clock: same turn, same moment, whenever it was added */
 export const syncSpins = root => root.querySelectorAll('.coin-spin').forEach(e => e.getAnimations().forEach(a => { a.startTime = 0; }));

@@ -5,9 +5,11 @@
 #hero .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* back → front: name · photo · text and boxes */
-.hero-photo { z-index: 2; top: -4%; left: 50%; transform: translateX(-50%); height: 122%; width: auto; max-width: none;   /* 30% bigger; the bottom runs off */
-  user-select: none; -webkit-user-drag: none; will-change: transform;
-  /* a soft shadow that fades away from the body: wide and light, plus a closer, darker one */
+.hero-photo { z-index: 2; top: -4%; left: 50%; transform: translateX(-50%); height: 122%;   /* 30% bigger; the bottom runs off */
+  will-change: transform; }   /* the box drifts (parallax) as one cached layer */
+.hero-photo img { display: block; height: 100%; width: auto; max-width: none; user-select: none; -webkit-user-drag: none;
+  /* a soft shadow that fades away from the body: wide and light, plus a closer, darker one. On the image inside the
+     moving box, so it is drawn once into the box's pixels; on the moving layer itself it was re-blurred every frame */
   filter: drop-shadow(0 34px 70px rgba(12, 16, 48, .42)) drop-shadow(0 10px 24px rgba(12, 16, 48, .30)) drop-shadow(0 2px 6px rgba(12, 16, 48, .18)); }
 /* the strip the photo stands on: hides where the photo is cut, and carries the highlights */
 #hero { --strip: 58px; }

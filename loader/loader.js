@@ -1,11 +1,12 @@
 /* ═════════════════════════════════════════════════════════════
    LOADER: runs on top of the site, then hands off.
 
-   startLoader({ site, onDone })
+   startLoader({ site, onDone, assets })
      site   → the shared white background (01-background/butterflies.js).
               During the नमस्ते zoom the loader fades into a live picture of it,
               and its butterflies take over the loader's exact positions.
      onDone → called once the loader is gone and scrolling is unlocked.
+     assets → { images, videos, models, ready }: what it waits for; ready = a promise (the rest of the page being built).
    ═════════════════════════════════════════════════════════════ */
 import './loader.css';
 
@@ -200,6 +201,11 @@ const latinReady = Promise.all(cssLoaded).then(() => Promise.all([
   document.fonts.load(`500 14px "Geist Mono"`, '0123456789%'),
   document.fonts.load(`600 12px "Geist Mono"`, ".'`·~-=o°*+"),
 ]));
+const siteCss = new Promise(res => {
+  const l = document.getElementById('site-fonts');
+  if (!l || l.media === 'all') return res();
+  l.addEventListener('load', res); l.addEventListener('error', res);
+});
 const assetJobs = [
   ...CONFIG.assets.images.map(src => track((() => { const i = new Image(); i.src = src; return i.decode(); })())),
   ...CONFIG.assets.videos.map(src => track(new Promise(res => {
@@ -207,9 +213,10 @@ const assetJobs = [
     v.oncanplaythrough = v.onerror = res; v.src = src; v.load();
   }))),
   ...CONFIG.assets.models.map(src => track(fetch(src).then(r => r.arrayBuffer()))),
-  // the site's own type on the first screens (hero, nav, keyboard heading)
+  ...(assets?.ready ? [track(assets.ready)] : []),
+  // the site's own type on the first screens (hero, nav, keyboard heading), once its (non-blocking) stylesheet is in
   ...['450 16px "Inter Tight"', '700 16px "Inter Tight"', '600 16px "Inter Tight"', '500 16px "DM Sans"', '600 16px "Fraunces"']
-    .map(f => track(document.fonts.load(f))),
+    .map(f => track(siteCss.then(() => document.fonts.load(f)))),
 ];
 let everythingLoaded = false;
 const allLoaded = Promise.race([Promise.all([...fontJobs, ...assetJobs]), new Promise(r => setTimeout(r, CONFIG.loading.timeout))])
@@ -1018,10 +1025,24 @@ function fbShow(lay, opacity = 1) {
 }
 
 /* ═══ SIZING ═══ */
+// adaptive resolution: when frames keep running slow (a weak GPU, software GL), the glass layer draws fewer pixels;
+// with headroom again it climbs back. Judged on the median frame of the last 30, so one long task doesn't trip it;
+// the gap between the two thresholds keeps it from flapping
+let glScale = 1;
+const dts = [];
+function sizeGL() {
+  const dpr = Math.min(devicePixelRatio || 1, CONFIG.maxDpr) * glScale;
+  glCanvas.width = Math.round(W * dpr); glCanvas.height = Math.round(H * dpr);
+}
+function adapt(dt) {
+  dts.push(dt); if (dts.length < 30) return;
+  const med = dts.sort((a, b) => a - b)[15]; dts.length = 0;
+  const next = med > 24 ? Math.max(0.4, glScale * 0.75) : med < 18 && glScale < 1 ? Math.min(1, glScale / 0.75) : glScale;
+  if (next !== glScale) { glScale = next; sizeGL(); }
+}
 function resize() {
   W = innerWidth; H = innerHeight;
-  const dpr = Math.min(devicePixelRatio || 1, CONFIG.maxDpr);
-  glCanvas.width = Math.round(W * dpr); glCanvas.height = Math.round(H * dpr);
+  sizeGL();
   bgCanvas.width = Math.round(W * bgScale); bgCanvas.height = Math.round(H * bgScale);
   bg2d.width = bgCanvas.width; bg2d.height = bgCanvas.height;
   maskCanvas.width = heightCanvas.width = Math.round(W * ts); maskCanvas.height = heightCanvas.height = Math.round(H * ts);
@@ -1175,7 +1196,7 @@ function frame(now) {
   if (mouse.active) { mouse.lx += (mouse.x / W - mouse.lx) * 0.12; mouse.ly += (mouse.y / H - mouse.ly) * 0.12; }
   U.wobble *= Math.exp(-dt / 1000 * 7);
   updateCounter(dt);
-  if (gl) renderGL();
+  if (gl) { adapt(dt); renderGL(); }
   else bg2d.getContext('2d').drawImage(bgCanvas, 0, 0);
 }
 

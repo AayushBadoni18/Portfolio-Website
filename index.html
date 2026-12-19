@@ -21,13 +21,22 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400..800&family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..600&family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Geist:wght@400..700&family=Geist+Mono:wght@500..600&display=swap">
+<!-- not render-blocking: the intro covers the page while these arrive (media flips to all once loaded) -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400..800&family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..600&family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Geist:wght@400..700&family=Geist+Mono:wght@500..600&display=swap" media="print" onload="this.media='all'" id="site-fonts">
 <style>
   html, body { margin: 0; background: #fff; color: #0d1016; font-family: "DM Sans", system-ui, sans-serif; }
   #bg { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 0; display: block; image-rendering: pixelated; }
   #site { position: relative; z-index: 1; }
   .placeholder .panel { display: grid; place-items: center; }
   .placeholder [data-solid] { font: 600 15px/1 "Inter Tight", system-ui, sans-serif; color: #6b7286; letter-spacing: .02em; }
+  /* a section off screen holds its CSS animations still (each running one costs a style pass every frame, and the
+     hero's globe a layout too): nobody can see them, and they carry on from there when it scrolls back in */
+  .is-off, .is-off::before, .is-off::after, .is-off *, .is-off *::before, .is-off *::after { animation-play-state: paused !important; }
+  /* ...and isn't rendered at all: no style, layout, paint or compositor layers (a paused animation still holds a layer;
+     off screen there were ~760 of them, and the compositor walked every one each frame). It keeps its last rendered
+     size (auto), so the page doesn't move. Not while the keyboard flies out of Skills on its full-screen canvas. */
+  #site > section, #footer { contain-intrinsic-size: auto none; }
+  .is-asleep:not(:has(> canvas.fly)) { content-visibility: hidden; }
 </style>
 </head>
 <!-- is-loading from the very first paint: the nav (and anything else that waits for the loader) is born hidden,
@@ -49,32 +58,55 @@
   import { createBackground } from './01-background/butterflies.js';
   import { darkZones } from './01-background/zones.js';
   import { startLoader } from './loader/loader.js';
+  import { onGrid } from './shared/stepped.js';
   import { mountNav } from './02-navigation/nav.js';
   import { framePanel } from './02-navigation/panel.js';
   import { mountHero, PHOTO } from './03-hero/hero.js';
-  import { mountKeyboard } from './04-keyboard/keyboard.js';
-  import { mountBook } from './05-projects-book/book.js';
-  import { mountCarousel } from './06-carousel/carousel.js';
-  import { mountProfiles } from './07-coding-profiles/bento.js';
-  import { mountDeck } from './08-hobbies/deck.js';
-  import { mountResume } from './09-resume/resume.js';
-  import { mountFooter } from './11-footer/footer.js';
 
   // the white page waits, unseen, under the loader; the loader hands its butterflies over on exit
   const site = createBackground(document.getElementById('bg'), { theme: 'light', autostart: false });
   const hero = mountHero(document.querySelector('[data-section="hero"]'));
-  const keyboard = mountKeyboard(document.getElementById('skills'));
-  mountBook(document.getElementById('projects'), { keyboard });   // the keyboard follows you down into the book
-  mountCarousel(document.getElementById('achievements'));
-  mountProfiles(document.getElementById('profiles'));
-  const deck = mountDeck(document.getElementById('about'));
-  mountResume(document.getElementById('resume'), { deck });   // the hackathon card's laptop is carried down into Resume
-  mountFooter(document.getElementById('footer'));
-  // sections not built yet still get their glass panel, so the page reads as it will
-  document.querySelectorAll('section.placeholder').forEach(framePanel);
-  mountNav();
+  const $ = id => document.getElementById(id);
+  // the rest of the page arrives as its own chunks and is built one section per task while the intro plays,
+  // so the loader is up at once and the page never freezes on one long build (the loader waits for it)
+  const nextTask = () => new Promise(r => setTimeout(r));
+  const built = (async () => {
+    const [K, B, C, P, D, R, F] = await Promise.all([
+      import('./04-keyboard/keyboard.js'), import('./05-projects-book/book.js'), import('./06-carousel/carousel.js'),
+      import('./07-coding-profiles/bento.js'), import('./08-hobbies/deck.js'), import('./09-resume/resume.js'), import('./11-footer/footer.js'),
+    ]);
+    const keyboard = K.mountKeyboard($('skills')); await nextTask();
+    B.mountBook($('projects'), { keyboard }); await nextTask();   // the keyboard follows you down into the book
+    C.mountCarousel($('achievements')); await nextTask();
+    P.mountProfiles($('profiles')); await nextTask();
+    const deck = D.mountDeck($('about')); await nextTask();
+    R.mountResume($('resume'), { deck }); await nextTask();   // the hackathon card's laptop is carried down into Resume
+    F.mountFooter($('footer'));
+    // sections not built yet still get their glass panel, so the page reads as it will
+    document.querySelectorAll('section.placeholder').forEach(framePanel);
+    mountNav();
+    // render a section a quarter screen before it scrolls in, and stop once it's that far out; animate only while it's on screen
+    // asleep (content-visibility: hidden) only once a frame has been styled with it off: a skipped subtree isn't restyled, so
+    // a section that left the screen and the margin at once (a jump: the nav, back to top) kept its loops running unseen,
+    // .is-off's pause never applied to them. The second frame's callback runs after the first frame's style pass.
+    const near = new WeakMap();
+    const awake = new IntersectionObserver(es => es.forEach(e => {
+      near.set(e.target, e.isIntersecting);
+      if (e.isIntersecting) e.target.classList.remove('is-asleep');
+      else requestAnimationFrame(() => requestAnimationFrame(() => { if (!near.get(e.target)) e.target.classList.add('is-asleep'); }));
+    }), { rootMargin: '25% 0px' });
+    const seen = new IntersectionObserver(es => es.forEach(e => {
+      e.target.classList.toggle('is-off', !e.isIntersecting);
+      if (e.isIntersecting) onGrid(e.target);   // its loops resume back on the shared 30 Hz grid
+    }));
+    document.querySelectorAll('#site > section, #footer').forEach(s => { awake.observe(s); seen.observe(s); });
+    // a heading's own loops (breathe, sparks) pause too once it has scrolled out of its (tall, pinned) section: stepped or
+    // not, a running animation is restyled every frame
+    document.querySelectorAll('.sec-head').forEach(h => seen.observe(h));
+  })();
+  built.catch(e => console.error(e));
   darkZones(site);   // sections marked data-theme="dark" turn the whole environment dark
-  startLoader({ site, assets: { images: [PHOTO] }, onDone: () => hero.reveal() });
+  startLoader({ site, assets: { images: [PHOTO], ready: built }, onDone: () => hero.reveal() });
 </script>
 </body>
 </html>

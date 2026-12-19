@@ -66,10 +66,16 @@
 .pf-src:empty + .pf-open { margin-left: auto; }
 .pf-src::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #b5bccc; }
 .pf-src[data-kind="live"] { color: #11804f; background: rgba(46, 200, 102, .12); }
-.pf-src[data-kind="live"]::before { background: #2ec866; animation: pf-pulse 1.8s ease-out infinite; }
+.pf-src[data-kind="live"]::before { background: #2ec866; }
 .pf-src[data-kind="daily"]::before { background: #ffb800; }
 .pf-src.ping { animation: pf-ping .7s ease-out; }
-@keyframes pf-pulse { 0% { box-shadow: 0 0 0 0 rgba(46, 200, 102, .6); } 70%, 100% { box-shadow: 0 0 0 7px rgba(46, 200, 102, 0); } }
+/* the live dot's pulse: a green ring spreading 7px out from under the dot and fading. It was an animated box-shadow
+   (repainted every frame); this is the same circle as a layer that only scales and fades, so it never repaints.
+   --to = (r + 7px) / r for the dot's radius r. */
+.pf-src[data-kind="live"] { position: relative; isolation: isolate; }
+.pf-src[data-kind="live"]::after, .pf-hud::after { content: ""; position: absolute; z-index: -1; border-radius: 50%; background: #2ec866; opacity: 0; pointer-events: none;
+  animation: pf-pulse 1.8s steps(1) infinite; }
+.pf-src[data-kind="live"]::after { left: 10px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; --to: 3; }
 @keyframes pf-ping { 30% { transform: scale(1.12); } }
 .pf-open { display: inline-flex; align-items: center; gap: 5px; padding: 7px 11px; border-radius: 99px; background: rgba(29, 34, 51, .05); color: #1d2233; text-decoration: none;
   font: 700 10.5px/1 "Inter Tight", sans-serif; letter-spacing: .1em; transition: background .25s, color .25s; }
@@ -103,8 +109,7 @@
 .cf-id { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px 20px; flex-wrap: wrap; }
 .cf-rank { margin: 0; font: 700 clamp(40px, 4.3vw, 70px)/.95 Verdana, Geneva, Tahoma, sans-serif; letter-spacing: -.045em; color: var(--a);
   background: linear-gradient(100deg, var(--a) 40%, color-mix(in srgb, var(--a) 40%, #fff) 50%, var(--a) 60%) 0 0 / 300% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
-  animation: pf-sheen 5s ease-in-out infinite; }
-@keyframes pf-sheen { 0%, 55% { background-position: 100% 0; } 85%, 100% { background-position: 0 0; } }
+  animation: pf-sheen 5s steps(1) infinite; }
 .cf-handle { margin: 10px 0 0; font: 700 15px/1 Verdana, Geneva, sans-serif; color: var(--a); letter-spacing: -.01em; }
 .cf-rating { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .cf-num { font-size: clamp(40px, 4.3vw, 70px); color: var(--a); }
@@ -123,8 +128,7 @@
 .g-shadow { fill: none; stroke-width: 8; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: calc(1 - var(--draw)); opacity: .3; }
 .g-area { clip-path: inset(0 calc((1 - var(--draw)) * 100%) 0 0); }
 .g-pt { stroke-width: 2; fill: #fff; opacity: clamp(0, (var(--draw) - var(--k)) * 14, 1); transform-box: fill-box; transform-origin: center; transition: transform .2s; }
-.g-head { opacity: clamp(0, (var(--draw) - .96) * 25, 1); transform-box: fill-box; transform-origin: center; animation: pf-head 2s ease-in-out infinite; }
-@keyframes pf-head { 50% { transform: scale(1.7); opacity: .4; } }
+.g-head { opacity: clamp(0, (var(--draw) - .96) * 25, 1); transform-box: fill-box; transform-origin: center; animation: pf-head 2s steps(1) infinite; }
 .g-axis { font: 500 10px "Geist Mono", monospace; fill: #5d6479; }
 .g-band { font: 700 10px Verdana, sans-serif; fill: rgba(29, 34, 51, .42); letter-spacing: -.01em; }
 .g-tick { stroke: rgba(29, 34, 51, .07); stroke-width: 1; }
@@ -179,15 +183,15 @@
 .lc-coin { all: unset; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 7px; perspective: 520px; }
 .coin-turn { display: block; width: 76px; height: 76px; transform-style: preserve-3d; transition: transform .35s cubic-bezier(.3, 1.5, .5, 1); }
 /* every coin on one clock (badges.js syncSpins): they turn together, the same way */
-.coin-spin { position: relative; display: block; width: 100%; height: 100%; transform-style: preserve-3d; animation: pf-coin 7s linear infinite; }
+.coin-spin { position: relative; display: block; width: 100%; height: 100%; transform-style: preserve-3d; animation: pf-coin 7s steps(1) infinite; }
 .coin-spin img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transform: translateZ(calc(var(--z) * .7px)); user-select: none; -webkit-user-drag: none; }
 /* the rim layers are flat silhouettes (no art), packed close: edge-on they read as one solid metal edge, not stacked badges */
 .coin-spin img.rim { filter: brightness(0) invert(.46) sepia(.3); transform: translateZ(calc(var(--z) * .5px)) scale(.985); }
+.coin-spin img.rim.baked { filter: none; }   /* the colour is in the image now (badges.js bakeRims) */
 .coin-spin img.back { transform: translateZ(calc(var(--z) * .5px)) rotateY(180deg); }
 .coin-spin img:not(.rim):not(.back) { transform: translateZ(calc(var(--z) * .5px)); }
 .lc-coin:hover .coin-turn { transform: scale(1.12) rotateX(10deg); }
 .lc-coin.whirl .coin-turn { animation: pf-whirl 1.2s cubic-bezier(.15, .75, .2, 1); }
-@keyframes pf-coin { to { transform: rotateY(360deg); } }
 @keyframes pf-whirl { from { transform: scale(1.12) rotateY(0); } to { transform: scale(1.12) rotateY(1080deg); } }
 .coin-name { max-width: 92px; text-align: center; font: 500 10.5px/1.25 "Inter Tight", sans-serif; color: #4a5166; }
 
@@ -380,8 +384,10 @@ html.is-dark .pf-seg.lg::after { opacity: 1; }
   background:
     linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, .5) 47%, rgba(255, 255, 255, .12) 52%, transparent 60%) 0 0 / 260% 100% no-repeat,
     radial-gradient(130% 55% at 25% -12%, rgba(255, 255, 255, .7), rgba(255, 255, 255, 0) 62%);
-  background-position: 140% 0, 0 0; animation: pf-gloss 9s ease-in-out infinite; animation-delay: calc(var(--gi, 0) * -1.3s); }
-@keyframes pf-gloss { 0%, 72% { background-position: 140% 0, 0 0; } 100% { background-position: -40% 0, 0 0; } }
+  background-position: 140% 0, 0 0; animation: pf-gloss 9s steps(1) infinite; animation-delay: calc(var(--gi, 0) * -1.3s); }
+/* the looping keyframes (pf-pulse, pf-sheen, pf-head, pf-coin, pf-gloss) are stepped on the shared 30 Hz grid: bento.js, shared/stepped.js */
+/* the face turned away can't be seen, so its sweep holds still instead of repainting every frame */
+.pf-tile:not(.flipped) .pf-back::after, .pf-tile.flipped .pf-front::after { animation-play-state: paused; }
 .pf-cf { --gi: 0; } .pf-lc { --gi: 1; } .pf-gh { --gi: 2; } .pf-hm { --gi: 3; } .pf-cc { --gi: 4; } .pf-hr { --gi: 5; } .pf-tot { --gi: 6; }
 
 /* ── the camera flight (flight.js): the track pins the panel while the camera flies; transforms come off at the end ── */
@@ -391,9 +397,12 @@ html.is-dark .pf-seg.lg::after { opacity: 1; }
 .pf-hud { position: absolute; z-index: 4; left: 1vw; top: calc(100vh - 70px - var(--stick-top, 0px)); top: calc(100svh - 70px - var(--stick-top, 0px)); margin: 0; pointer-events: none;
   display: flex; align-items: center; gap: 12px; font: 600 12px/1 "Geist Mono", ui-monospace, monospace; letter-spacing: .16em; text-transform: uppercase;
   color: rgba(226, 232, 255, .78); opacity: 0; transform: translateX(-14px); transition: opacity .45s, transform .6s cubic-bezier(.16, 1, .3, 1); }
-.pf-hud::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #ff7a3d; box-shadow: 0 0 12px #ff7a3d; animation: pf-pulse 1.8s ease-out infinite; }
+.pf-hud::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #ff7a3d; }   /* its pulse ring: ::after (above) */
+.pf-hud::after { left: 0; top: 50%; width: 8px; height: 8px; margin-top: -4px; --to: 2.75; }
 .pf-hud.on { opacity: 1; transform: none; }
-.pf-flying .pf-grid { transform-origin: 0 0; transform-style: preserve-3d; }
+.pf-flying .pf-tile { transform-origin: 0 0; }   /* each tile carries the whole camera itself (flight.js) */
+/* a tile out of focus (blurred, dimmed) holds its animations: its blur is drawn once and reused instead of every frame */
+.pf-soft *, .pf-soft *::before, .pf-soft *::after { animation-play-state: paused !important; }
 .pf-flying .pf-tile { opacity: var(--op, 1); transform: var(--fly, none); filter: var(--dof, none); transition: --draw 1.9s cubic-bezier(.3, .7, .2, 1) .15s; }
 .pf-flying .pf-glass { opacity: var(--glass, 0); }
 /* while a tile is in the air it wears a rim of clear liquid glass: no frost, just a bright bent edge and a wet sheen (--rim: 1 → 0 as it lands) */
@@ -434,5 +443,6 @@ html.is-dark .pf-seg.lg::after { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
   .pf-tile, .pf-in, .os, .pf-card, .hm-grid .c { transition: none !important; }
-  .pf-src::before, .pf-hud::before, .pf-in::after, .g-head, .coin-spin, .cf-rank, .ripple .hm-grid .c { animation: none !important; }
+  .pf-src::after, .pf-hud::after, .pf-in::after, .g-head, .coin-spin, .cf-rank, .ripple .hm-grid .c { animation: none !important; }
+  .pf-hud::before { box-shadow: 0 0 12px #ff7a3d; }   /* a steady glow in place of the pulse */
 }

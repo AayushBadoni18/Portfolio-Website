@@ -7,6 +7,7 @@
 import './glass.css';
 import './nav.css';
 import { liquidGlass } from './glass.js';
+import { schedule } from '../shared/frame.js';
 
 export const NAV = {
   brand: 'AB',
@@ -112,6 +113,7 @@ function tuckAway(header, bar, sheet) {
   }, { passive: true });
   document.documentElement.addEventListener('pointerleave', () => { near = false; update(); });
   addEventListener('scroll', () => {
+    if (TUCK.always) return;   // always shown: nothing to follow (reading scrollY here could force a layout)
     if (touch.matches) upTouch = scrollY < lastY - 2 || (upTouch && scrollY <= lastY);
     lastY = scrollY; update();
   }, { passive: true });
@@ -132,18 +134,28 @@ function frostOverLight(header, bar) {
     }
     return 0;
   };
-  let raf = 0;
-  const check = () => {
-    raf = 0;
-    if (!document.documentElement.classList.contains('is-dark')) { header.classList.remove('over-light'); return; }
-    const r = bar.getBoundingClientRect(), y = parseFloat(getComputedStyle(header).top) + bar.offsetHeight / 2;   // where it rests, even while tucked
-    const light = [.2, .5, .8].filter(f => {
-      const under = document.elementsFromPoint(r.left + r.width * f, y).find(e => !header.contains(e) && !(e instanceof SVGElement));
-      return surface(under) > .6;
-    }).length >= 2;
-    header.classList.toggle('over-light', light);
+  // measured in the shared frame's read pass (shared/frame.js), at most every EVERY ms while the page scrolls, plus once
+  // after it stops: three hit tests a frame were ~3 ms of every scrolling frame, and the bar's ink eases over that anyway
+  const EVERY = 90;
+  let queued = false, lastCheck = -1e9;
+  const job = {
+    read(now) {
+      if (!document.documentElement.classList.contains('is-dark')) return false;
+      if (now - lastCheck < EVERY) return undefined;   // too soon: look again next frame
+      lastCheck = now;
+      const r = bar.getBoundingClientRect(), y = parseFloat(getComputedStyle(header).top) + bar.offsetHeight / 2;   // where it rests, even while tucked
+      return [.2, .5, .8].filter(f => {
+        const under = document.elementsFromPoint(r.left + r.width * f, y).find(e => !header.contains(e) && !(e instanceof SVGElement));
+        return surface(under) > .6;
+      }).length >= 2;
+    },
+    write(now, light) {
+      if (light === undefined) { schedule(job); return; }
+      queued = false;
+      header.classList.toggle('over-light', light);
+    },
   };
-  const ask = () => { if (!raf) raf = requestAnimationFrame(check); };
+  const ask = () => { if (!queued) { queued = true; schedule(job); } };
   addEventListener('scroll', ask, { passive: true }); addEventListener('resize', ask);
   new MutationObserver(ask).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   ask();
@@ -161,12 +173,18 @@ function mountScrollbar() {
     const h = Math.max(44, th * vh / Math.max(doc.scrollHeight, 1));
     return { max, th, h };
   };
-  const place = () => {
-    const { max, th, h } = metrics();
-    track.style.display = max > 4 ? '' : 'none';
-    thumb.style.height = h + 'px';
-    thumb.style.transform = `translateY(${max > 0 ? (scrollY / max) * (th - h) : 0}px)`;
+  // measure in the shared frame's read pass, move the thumb in its write pass (shared/frame.js)
+  let placing = false;
+  const job = {
+    read: () => ({ ...metrics(), y: scrollY }),
+    write(now, { max, th, h, y }) {
+      placing = false;
+      track.style.display = max > 4 ? '' : 'none';
+      thumb.style.height = h + 'px';
+      thumb.style.transform = `translateY(${max > 0 ? (y / max) * (th - h) : 0}px)`;
+    },
   };
+  const place = () => { if (!placing) { placing = true; schedule(job); } };
   addEventListener('scroll', () => {
     place(); track.classList.add('active');
     clearTimeout(fadeT); fadeT = setTimeout(() => track.classList.remove('active'), 900);
