@@ -388,6 +388,14 @@ html.is-dark .pf-seg.lg::after { opacity: 1; }
 /* the looping keyframes (pf-pulse, pf-sheen, pf-head, pf-coin, pf-gloss) are stepped on the shared 30 Hz grid: bento.js, shared/stepped.js */
 /* the face turned away can't be seen, so its sweep holds still instead of repainting every frame */
 .pf-tile:not(.flipped) .pf-back::after, .pf-tile.flipped .pf-front::after { animation-play-state: paused; }
+/* on the front faces the sweep slides as its own layer (transform, run by the compositor) instead of moving a background:
+   that repainted every card on each step (~25 fps of a phone). Same gradient at the same size, 260% of the card wide.
+   The back faces keep the background version: they scroll, and a wide layer would make them scroll sideways */
+.pf-front::after { background: radial-gradient(130% 55% at 25% -12%, rgba(255, 255, 255, .7), rgba(255, 255, 255, 0) 62%); animation: none; }
+.pf-in > .pf-sweep { position: absolute; left: 0; top: 0; width: 260%; height: 100%; z-index: 3; pointer-events: none;
+  background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, .5) 47%, rgba(255, 255, 255, .12) 52%, transparent 60%);
+  animation: pf-sweep 9s steps(1) infinite; animation-delay: calc(var(--gi, 0) * -1.3s); }
+.pf-tile.flipped .pf-front .pf-sweep { animation-play-state: paused; }
 .pf-cf { --gi: 0; } .pf-lc { --gi: 1; } .pf-gh { --gi: 2; } .pf-hm { --gi: 3; } .pf-cc { --gi: 4; } .pf-hr { --gi: 5; } .pf-tot { --gi: 6; }
 
 /* ── the camera flight (flight.js): the track pins the panel while the camera flies; transforms come off at the end ── */

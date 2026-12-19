@@ -28,6 +28,9 @@ steppedKeyframes('pf-sheen', 5, [[0, 100], [.55, 100], [.85, 0, EASE.easeInOut],
 steppedKeyframes('pf-head', 2, [[0, 0], [.5, 1, EASE.easeInOut], [1, 0, EASE.easeInOut]], e => `transform:scale(${1 + .7 * e});opacity:calc(clamp(0, (var(--draw) - .96) * 25, 1) * ${1 - e} + ${.4 * e})`);
 steppedKeyframes('pf-coin', 7, [[0, 0], [1, 360, EASE.linear]], v => `transform:rotateY(${v}deg)`);
 steppedKeyframes('pf-gloss', 9, [[0, 140], [.72, 140], [1, -40, EASE.easeInOut]], v => `background-position:${v}% 0, 0 0`);
+// the same sweep as a sliding layer (front faces, bento.css): background-position p% of a 260%-wide image = moving it
+// by -(1.6 / 2.6)·p% of its own width
+steppedKeyframes('pf-sweep', 9, [[0, 140], [.72, 140], [1, -40, EASE.easeInOut]], v => `transform:translateX(${+(-v * 1.6 / 2.6).toFixed(4)}%)`);
 import SAVED from './fallback.json';
 import cfLogo from '../06-carousel/logos/_src/codeforces-icon-180.png';
 import ccLogo from '../06-carousel/logos/_src/codechef-cc-logo-mobile-1.svg';
@@ -87,7 +90,7 @@ export function mountProfiles(section) {
   const tile = (id, name, logo, accent, front, back, opts) => `
     <article class="pf-tile pf-${id}" style="--a:${accent}" data-id="${id}">
       <div class="pf-card">
-        <div class="pf-in pf-front"><span class="pf-glow" aria-hidden="true"></span>${head(id, name, logo, opts)}${front}</div>
+        <div class="pf-in pf-front"><span class="pf-glow" aria-hidden="true"></span><span class="pf-sweep" aria-hidden="true"></span>${head(id, name, logo, opts)}${front}</div>
         <div class="pf-in pf-back" aria-hidden="true" inert><span class="pf-glow" aria-hidden="true"></span>${head(id, name, logo, opts)}${back}</div>
       </div>
     </article>`;
