@@ -12,8 +12,12 @@ import { mapPieces } from './glass-map.js';
 const NS = 'http://www.w3.org/2000/svg';
 let svgRoot = null, uid = 0;
 
+// phones get no glass (glass.css, same query): refracting or blurring whatever moves behind every panel, every frame, is
+// more than a phone's GPU keeps up with
+export const PHONE = matchMedia('(hover: none) and (pointer: coarse) and (max-width: 932px)').matches;
+
 // Chromium can run SVG filters as backdrop-filter; Safari and Firefox can't (yet)
-export const canRefract = (() => {
+export const canRefract = !PHONE && (() => {
   const brands = navigator.userAgentData?.brands?.map(b => b.brand).join(' ') || '';
   return /Chromium|Google Chrome|Microsoft Edge/.test(brands);
 })();

@@ -55,3 +55,13 @@ html.is-dark .lg::before {
   box-shadow: 0 0 0 1px rgba(170, 185, 255, .12), 0 1px 3px rgba(0, 0, 10, .4), inset 0 1px 0 rgba(200, 215, 255, .14);
 }
 html.is-dark .lg::after { opacity: .32; }
+
+/* phones: no glass at all (PHONE in glass.js is the same query). Refraction and backdrop blur re-filter whatever moves
+   behind each surface on every frame, more than a phone's GPU keeps up with. Nothing is blurred; the frosted middles turn
+   near-opaque milk (or smoke, by --dark) so text stays clean over the butterflies */
+@media (hover: none) and (pointer: coarse) and (max-width: 932px) {
+  *, *::before, *::after, ::backdrop { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  html .lg::before, html .panel.lg::before { background: linear-gradient(180deg,
+    color-mix(in srgb, rgba(255, 255, 255, .9), rgba(30, 35, 56, .92) calc(var(--dark, 0) * 100%)),
+    color-mix(in srgb, rgba(246, 247, 255, .86), rgba(14, 17, 30, .9) calc(var(--dark, 0) * 100%))); }
+}

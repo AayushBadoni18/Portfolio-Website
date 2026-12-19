@@ -2,15 +2,19 @@
    holds the glass panel with the book, the dot matrix and the bar under it. The keyboard docks in the same frame.
    The section is light (no data-theme="dark"), so it flows straight on from the sections around it. */
 @property --bk-glow { syntax: '<color>'; inherits: true; initial-value: #e6c07a; }
+/* the chapter colour eases on the few things that show it, not on the panel: an inherited property easing there restyled
+   everything inside the book (~110 elements) on every frame of each 0.9 s fade, and the book turns as you scroll */
+@property --bk-tint { syntax: '<color>'; inherits: false; initial-value: #e6c07a; }
+.bk-stage::before, .bk-mouse i { --bk-tint: var(--bk-glow); transition: --bk-tint .9s ease; }
 .bk { position: relative; padding: 14vh 2.5vw 0; box-sizing: border-box; color: #1d2233; }
 .bk-track { position: relative; }
 .bk-pin { position: sticky; top: 0; height: 100vh; height: 100svh; display: flex; flex-direction: column; padding: 96px 0 3vh; box-sizing: border-box; }
-.bk .bk-panel { position: relative; flex: 1 1 auto; min-height: 0; transition: --bk-glow .9s ease; }
+.bk .bk-panel { position: relative; flex: 1 1 auto; min-height: 0; }
 
 .bk-stage { position: absolute; inset: var(--lg-rim); border-radius: calc(var(--panel-r) - var(--lg-rim)); overflow: hidden; z-index: 1; }
 /* the chapter's colour, glowing softly behind the book */
 .bk-stage::before { content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: radial-gradient(46% 52% at 45% 45%, color-mix(in srgb, var(--bk-glow) 24%, transparent), transparent 72%); }
+  background: radial-gradient(46% 52% at 45% 45%, color-mix(in srgb, var(--bk-tint) 24%, transparent), transparent 72%); }
 .bk-matrix, .bk-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 
 /* real links over the page's buttons (and the contents entries), shown on the open spread */
@@ -36,7 +40,7 @@ button.bk-link:hover { background: rgba(29, 34, 51, .06); }
 /* closed, the right end runs onto the start of the book's shadow: a tight light halo keeps the dark ink legible there */
 .bk-closed .bk-hint { text-shadow: 0 0 2px rgba(255, 255, 255, .95), 0 0 6px rgba(255, 255, 255, .85), 0 0 14px rgba(255, 255, 255, .6); }
 .bk-mouse { position: relative; flex: none; width: 17px; height: 26px; border: 2px solid currentColor; border-radius: 10px; box-sizing: border-box; }
-.bk-mouse i { position: absolute; left: 50%; top: 4px; width: 3px; height: 6px; margin-left: -1.5px; border-radius: 2px; background: var(--bk-glow); animation: bk-wheel 1.6s ease-in-out infinite; }
+.bk-mouse i { position: absolute; left: 50%; top: 4px; width: 3px; height: 6px; margin-left: -1.5px; border-radius: 2px; background: var(--bk-tint); animation: bk-wheel 1.6s ease-in-out infinite; }
 @keyframes bk-wheel { 0% { translate: 0 0; opacity: 1; } 65% { translate: 0 8px; opacity: 0; } 100% { translate: 0 0; opacity: 0; } }
 .bk-dots { display: flex; align-items: center; gap: 2px; padding-left: 12px; border-left: 1px solid rgba(255, 255, 255, .22); transition: border-color .5s; }
 .bk-closed .bk-dots { border-left-color: rgba(29, 34, 51, .14); }
@@ -76,7 +80,7 @@ button.bk-link:hover { background: rgba(29, 34, 51, .06); }
 @media (max-width: 767px), (orientation: portrait) and (max-width: 1100px) {
   .bk { padding: 10vh 3vw 0; }
   .bk-pin { padding: 84px 0 2vh; }
-  .bk-stage::before { background: radial-gradient(56% 36% at 50% 36%, color-mix(in srgb, var(--bk-glow) 24%, transparent), transparent 72%); }
+  .bk-stage::before { background: radial-gradient(56% 36% at 50% 36%, color-mix(in srgb, var(--bk-tint) 24%, transparent), transparent 72%); }
   .bk .bk-nav { left: 50%; bottom: auto; top: 67%; padding: 7px; gap: 0; color: #1d2233; }   /* on the light panel here: dark ink */
   .bk-hint { display: none; }
   .bk-dots { padding-left: 0; border-left: 0; }

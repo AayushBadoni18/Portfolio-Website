@@ -160,7 +160,9 @@ export function mountResume(section, { deck } = {}) {
     if (L) L.setOpen(r.top < innerHeight * .6 && r.bottom > innerHeight * .4, m.gr);
   }
   const job = { read: measure, write: (now, m) => update(m) };
-  addEventListener('scroll', () => schedule(job), { passive: true }); addEventListener('resize', size);
+  // only while the section is near (below): far away, every scroll measured it and re-posed the laptop and its screen for
+  // nothing, a good part of each frame of the keyboard's and the book's scroll transitions on a phone
+  addEventListener('scroll', () => { if (near) schedule(job); }, { passive: true }); addEventListener('resize', size);
   // on a narrow screen the screen turns into the mail window once the form is in view
   new IntersectionObserver(([en]) => { ctSeen = en.isIntersecting; update(); }, { threshold: .25 }).observe(ct);
 
@@ -188,7 +190,7 @@ export function mountResume(section, { deck } = {}) {
   // `near` is kept even before the laptop exists: on a busy first load both observers can report in the same batch,
   // in either order, so build() starts it if it's already near (otherwise it sat frozen, screen dark, until you left)
   new IntersectionObserver(es => { if (es[es.length - 1].isIntersecting) build(); }, { rootMargin: '800px 0px' }).observe(track);
-  new IntersectionObserver(es => { near = es[es.length - 1].isIntersecting; if (L) near ? L.start() : L.stop(); }, { rootMargin: '100px 0px' }).observe(track);
+  new IntersectionObserver(es => { near = es[es.length - 1].isIntersecting; if (near) schedule(job); if (L) near ? L.start() : L.stop(); }, { rootMargin: '100px 0px' }).observe(track);
 
   // ── the form: typed onto the laptop's screen as you go, sent through Web3Forms to the inbox
   const form = $('.rs-form'), note = $('.rs-note'), send = $('.rs-send'), thanks = $('.rs-thanks');

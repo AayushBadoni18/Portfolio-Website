@@ -13,7 +13,10 @@
 .rs-nogl .rs-glw { display: none; }
 
 /* the two columns: beat 1 on the left fades up and away, beat 2 on the right rises in, a little staggered */
-.rs-col { position: absolute; z-index: 2; top: 50%; translate: 0 -50%; }
+.rs-col { position: absolute; z-index: 2; top: 50%; }
+/* centred on wide screens only: the narrow layout's "translate: none" reset got dropped by the CSS minifier (next to
+   transform: none), which left the contact column shifted up half its height, over the resume */
+@media (min-width: 1100px) { .rs-col { translate: 0 -50%; } }
 .rs-cv { left: 6vw; width: min(36vw, 600px); opacity: clamp(0, calc(1 - var(--b) * 1.8), 1); transform: translateY(calc(var(--b) * -70px)); }
 .rs-ct { right: 5vw; width: min(41vw, 640px); }
 .rs-ct > * { opacity: clamp(0, calc((var(--b) - .3 - var(--d, 0)) * 2.6), 1); transform: translateY(calc((1 - clamp(0, calc((var(--b) - .3 - var(--d, 0)) * 2.6), 1)) * 44px)); }
@@ -137,7 +140,7 @@ html.is-dark .rs-cv .rs-primary { background: #fff; color: var(--ink); box-shado
   .rs-glw { order: 2; position: relative; inset: auto; width: calc(100% + 12vw); margin: -2vh -6vw 0; aspect-ratio: 16 / 11; max-height: 70vh; }
   .rs-cv > .rs-body { order: 3; }
   .rs-wash { inset: 0 -6vw; height: 60vw; top: 18vh; background: radial-gradient(45% 45% at 50% 50%, rgba(210, 85, 120, .24), transparent 75%); }
-  .rs-col, .rs-ct > * { position: static; translate: none; transform: none; opacity: 1; }
+  .rs-col, .rs-ct > * { position: static; transform: none; opacity: 1; }
   .rs-ct { order: 4; width: auto; margin-top: 12vh; }
   .rs-form { grid-template-columns: 1fr; }
 }
