@@ -107,7 +107,9 @@ export function makeLaptop(canvas, { screen } = {}) {
     tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
   }
 
-  const draco = new DRACOLoader().setDecoderPath(`${import.meta.env.BASE_URL}draco/`);
+  // one decoder worker, not the default pool of four (each its own WebAssembly heap): two laptops load as the About cards
+  // come near, and on an iPhone that peak is memory the page can't spare
+  const draco = new DRACOLoader().setDecoderPath(`${import.meta.env.BASE_URL}draco/`).setWorkerLimit(1);
   const ready = Promise.all([
     new GLTFLoader().setDRACOLoader(draco).loadAsync(MODEL),
     new HDRLoader().loadAsync(CITY),

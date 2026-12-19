@@ -351,7 +351,9 @@ const SWAP = new Set();   // each remote scene's way back to drawing here, onto 
 function worker() {
   if (W !== undefined) return W;
   const href = document.querySelector('link[href*="fonts.googleapis.com/css2"]')?.href;
-  if (!href || !HTMLCanvasElement.prototype.transferControlToOffscreen) return W = null;
+  // not on Apple's WebKit (Safari, and every browser on an iPhone): handing page canvases to a worker there took the whole
+  // page down on an iPhone as the About cards came near
+  if (!href || !HTMLCanvasElement.prototype.transferControlToOffscreen || navigator.vendor === 'Apple Computer, Inc.') return W = null;
   W = new Worker(new URL('./scenes.worker.js', import.meta.url), { type: 'module' });
   const fail = () => { W?.terminate(); W = null; SWAP.forEach(f => f()); SWAP.clear(); };
   W.onmessage = ({ data }) => { if (!data.ready) fail(); };
